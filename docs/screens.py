@@ -5,9 +5,16 @@ with sync_playwright() as pw:
  p.set_default_timeout(15000)
  p.on('pageerror',lambda e: print(e))
  p.goto('http://127.0.0.1:8242')
- def click(s):p.get_by_text(s,exact=True).first.click()
+ def tab(label):
+    p.get_by_role('tab',name=label,exact=True).click()
+    p.get_by_text('Sizy Food' if label=='Дневник' else label,exact=True).first.wait_for()
+ def click(s):
+    if s in ['Добавить еду','Создать продукт','Создать блюдо']:
+        p.get_by_role('button',name=s).click()
+    else:
+        p.get_by_text(s,exact=True).first.click()
  def shot(s):
-    p.wait_for_timeout(400)
+    p.wait_for_timeout(650)
     p.screenshot(path='../../docs/'+s+'.png')
  def portion(s,n):
     click('Добавить еду')
@@ -32,13 +39,13 @@ with sync_playwright() as pw:
     p.reload()
     p.get_by_text('Банан',exact=True).first.wait_for()
     shot('light')
-    p.get_by_label('Настройки').click()
+    tab('Настройки')
     click('Тёмное')
-    p.get_by_label('Назад').click()
+    tab('Дневник')
     shot('dark')
-    p.get_by_label('Настройки').click()
+    tab('Настройки')
     click('Светлое')
-    p.get_by_label('Назад').click()
+    tab('Дневник')
     click('Добавить еду')
     click('Своё блюдо')
     p.get_by_placeholder('Название').fill('Творог с бананом')
@@ -70,7 +77,7 @@ with sync_playwright() as pw:
     p.reload()
     p.get_by_text('Мой хлеб').wait_for()
     p.get_by_text('Рис белый варёный').wait_for()
-    click('Мои')
+    tab('Мои')
     click('Создать продукт')
     p.get_by_label('Название').fill('Йогурт с вишней')
     for field,v in [('Белки, г','5'),('Жиры, г','3'),('Углеводы, г','12')]:
@@ -83,7 +90,7 @@ with sync_playwright() as pw:
     click('Творог с бананом')
     p.get_by_text('Состав на 318 г').wait_for()
     p.get_by_label('Назад').click()
-    p.get_by_label('Назад').click()
+    tab('Дневник')
     # Synthetic calendar data exists only in this isolated browser.
     p.evaluate('''() => {
       const d=JSON.parse(localStorage.getItem('food-1'));
@@ -98,13 +105,33 @@ with sync_playwright() as pw:
       localStorage.setItem('food-1',JSON.stringify(d))
     }''')
     p.reload()
-    p.get_by_label('Календарь').click()
+    tab('Календарь')
     p.get_by_text('В среднем за день').wait_for()
     shot('calendar')
     p.get_by_label('Прошлый месяц').click()
     p.get_by_label('Следующий месяц').click()
     p.get_by_text('1',exact=True).first.click()
-    p.get_by_text('Дневник').wait_for()
+    p.get_by_text('Sizy Food').wait_for()
+    p.set_viewport_size({'width':320,'height':650})
+    p.emulate_media(reduced_motion='reduce')
+    for label in ('Настройки','Мои','Календарь','Дневник'):
+        tab(label)
+        p.wait_for_timeout(100)
+        assert p.get_by_role('tab',name=label).get_attribute('aria-selected')=='true'
+        assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        if label=='Настройки':
+            p.screenshot(path='/tmp/foodnarrow.png')
+    tab('Календарь')
+    click('Добавить еду')
+    assert not p.get_by_role('tablist').count()
+    p.get_by_label('Назад').click()
+    p.get_by_text('В среднем за день').wait_for()
+    tab('Мои')
+    click('Блюда')
+    click('Создать блюдо')
+    p.get_by_placeholder('Название').wait_for()
+    p.get_by_label('Назад').click()
+    p.get_by_text('Творог с бананом').wait_for()
  except:
     print(p.locator('body').inner_text()[:400])
     raise

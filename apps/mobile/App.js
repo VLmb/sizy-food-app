@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import {
+  Animated,
   View,
   Linking,
   Text,
@@ -17,6 +18,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import Feather from "@expo/vector-icons/Feather";
 import { search, sum, valid, grams, quick } from "./foods";
+import { Dock, Touch, useNavigation } from "./Navigation";
 import Calendar from "./Calendar";
 import { connect, sync } from "./sync";
 
@@ -54,12 +56,13 @@ export default function App() {
   );
 }
 function Diary() {
-  const [library, setLibrary] = useState(false);
+  const { page, tab, root, scene, go, switchTab, backTab, reduced } =
+    useNavigation();
+  const library = tab === "mine";
   const [showDishes, setDishes] = useState(false);
   const [deleted, undo] = useState(null);
   const [db, set] = useState(null),
     [error, warn] = useState(""),
-    [page, go] = useState("home"),
     [day, date] = useState(dateKey(new Date())),
     [today, now] = useState(day);
   const [q, query] = useState(""),
@@ -157,7 +160,7 @@ function Diary() {
   }, [db, connection]);
   const dark = (db?.theme || "light") !== "light";
   function back() {
-    if (page === "mine") setLibrary(false);
+    if (root) return backTab();
     go(
       page === "portion" || page === "create" || page === "dish"
         ? (library && !recipe) || (library && page === "dish")
@@ -165,18 +168,15 @@ function Diary() {
           : "search"
         : page === "search" && recipe
           ? "dish"
-          : "home",
+          : tab,
     );
     if (page === "dish") cooking(false);
+    return true;
   }
   useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (page === "home") return false;
-      back();
-      return true;
-    });
+    const sub = BackHandler.addEventListener("hardwareBackPress", back);
     return () => sub.remove();
-  }, [page, recipe, library]);
+  }, [page, recipe, tab, reduced]);
   const [bg, card, fg, muted, accent, on] = dark
     ? ["#141414", "#1e1e1e", "#f2f2ef", "#aaa9a4", "#e09a2d", "#141414"]
     : ["#FFFEFC", "#F5F5F1", "#182822", "#606D68", "#FF9A42", "#30200F"];
@@ -196,7 +196,8 @@ function Diary() {
   );
   const tile = { padding: 15, borderRadius: 14, backgroundColor: card };
   const btn = (label, fn, primary = false, disabled = false) => (
-    <Pressable
+    <Touch
+      reduced={reduced}
       disabled={disabled}
       onPress={fn}
       style={({ pressed }) => ({
@@ -207,7 +208,7 @@ function Diary() {
       })}
     >
       {txt(label, 17, primary ? on : fg, true)}
-    </Pressable>
+    </Touch>
   );
   const icon = (name, label, fn) => (
     <Pressable accessibilityLabel={label} onPress={fn} style={{ padding: 11 }}>
@@ -274,7 +275,6 @@ function Diary() {
       go("dish");
     } else {
       save({ items: { ...db.items, [x.id]: x } });
-      setLibrary(false);
       go("home");
     }
   }
@@ -389,540 +389,556 @@ function Diary() {
           maxWidth: 540,
           alignSelf: "center",
           paddingHorizontal: 18,
-          paddingVertical: 10,
+          paddingTop: 10,
+          paddingBottom: root ? 0 : 10,
           gap: 12,
         }}
       >
-        <View style={row}>
-          {!home && icon("chevron-left", "Назад", back)}
-          {txt(home ? "Sizy Food" : titles[page], 25, fg, true, flex)}
-          {home && (
-            <Pressable
-              accessibilityLabel="Мои продукты и блюда"
-              onPress={() => {
-                setLibrary(true);
-                query("");
-                go("mine");
-              }}
-              style={{ paddingVertical: 12, paddingHorizontal: 5 }}
-            >
-              {txt("Мои", 16, patina, true)}
-            </Pressable>
-          )}
-          {home && icon("calendar", "Календарь", () => go("calendar"))}
-          {home && icon("settings", "Настройки", () => go("settings"))}
-        </View>
-        {error && txt(error, 15, "#C87575")}
-        <ScrollView
-          key={page}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ gap: 12, paddingBottom: 24 }}
-          showsVerticalScrollIndicator={false}
-        >
-          {page === "calendar" && (
-            <Calendar
-              {...{
-                items: recent,
-                day,
-                today,
-                txt,
-                icon,
-                summary,
-                dark,
-                card,
-                fg,
-                muted,
-                patina,
-                accent,
-              }}
-              open={(d) => {
-                date(d);
-                go("home");
-              }}
-            />
-          )}
-          {home && (
-            <>
-              <View style={[row, { justifyContent: "space-between" }]}>
-                {icon("chevron-left", "Предыдущий день", () =>
-                  date(shift(day, -1)),
-                )}
-                <Pressable onPress={() => date(today)}>
-                  {txt(title, 18, fg, true)}
-                </Pressable>
-                {icon("chevron-right", "Следующий день", () =>
-                  date(shift(day, 1)),
-                )}
-              </View>
-              {summary(total)}
-              {pending.map((x) => (
-                <View key={x.id} style={{ ...tile, gap: 10 }}>
-                  {txt("ChatGPT   " + x.day, 14, muted)}
-                  {txt(x.name + "   " + fmt(x.g) + " г", 17, fg, true)}
-                  {power(sum([x]))}
-                  <View style={row}>
-                    <View style={flex}>
-                      {btn("Записать", () => flag("approved", x), true)}
-                    </View>
-                    {btn("Отклонить", () => flag("removed", x))}
-                  </View>
-                </View>
-              ))}
-              {txt("Дневник", 21, fg, true, { marginTop: 14 })}
-              <View style={{ gap: 5 }}>
-                {entries.map((x, i) => (
-                  <View
-                    key={x.id}
-                    style={{
-                      ...tile,
-                      ...row,
-                      borderTopLeftRadius: i ? 4 : 14,
-                      borderTopRightRadius: i ? 4 : 14,
-                      borderBottomLeftRadius: i === entries.length - 1 ? 14 : 4,
-                      borderBottomRightRadius:
-                        i === entries.length - 1 ? 14 : 4,
-                      paddingRight: 4,
-                    }}
-                  >
-                    <View style={{ flex: 1, gap: 7 }}>
-                      <View style={{ ...row, gap: 6 }}>
-                        {txt(x.name, 16, fg, true, flex)}
-                        {txt(Math.round(sum([x])[0]) + " ккал", 15, fg, true)}
-                      </View>
-                      <View style={{ ...row, gap: 10, flexWrap: "wrap" }}>
-                        {txt(fmt(x.g) + " г", 14, muted)}
-                        {txt(details(sum([x])), 14, patina)}
-                      </View>
-                      {x.source &&
-                        txt(
-                          x.estimated ? "Оценка ChatGPT" : "ChatGPT",
-                          13,
-                          muted,
-                        )}
-                    </View>
-                    {icon("x", "Удалить " + x.name, () => {
-                      flag("removed", x);
-                      undo(x);
-                    })}
-                  </View>
-                ))}
-              </View>
-              {!entries.length && txt("Пока нет записей", 16, muted)}
-              {deleted?.day === day &&
-                btn("Вернуть " + deleted.name, () => {
-                  add(deleted, deleted.g);
-                  undo(null);
-                })}
-            </>
-          )}
-          {page === "mine" && (
-            <>
-              <View
-                style={{
-                  ...row,
-                  gap: 4,
-                  padding: 4,
-                  borderRadius: 15,
-                  backgroundColor: card,
+        <Animated.View style={scene}>
+          <View style={[row, { minHeight: 44 }]}>
+            {!root && icon("chevron-left", "Назад", back)}
+            {txt(home ? "Sizy Food" : titles[page], 25, fg, true, flex)}
+          </View>
+          {error && txt(error, 15, "#C87575")}
+          <ScrollView
+            key={page}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{
+              gap: 12,
+              paddingBottom: root ? (Platform.OS === "android" ? 100 : 86) : 24,
+            }}
+            showsVerticalScrollIndicator={false}
+          >
+            {page === "calendar" && (
+              <Calendar
+                {...{
+                  items: recent,
+                  day,
+                  today,
+                  txt,
+                  icon,
+                  summary,
+                  dark,
+                  card,
+                  fg,
+                  muted,
+                  patina,
+                  accent,
                 }}
-              >
-                {["Продукты", "Блюда"].map((label, i) => (
-                  <Pressable
-                    key={label}
-                    onPress={() => setDishes(i === 1)}
-                    style={{
-                      flex: 1,
-                      borderRadius: 12,
-                      paddingVertical: 12,
-                      alignItems: "center",
-                      backgroundColor:
-                        showDishes === (i === 1)
-                          ? dark
-                            ? "#26463D"
-                            : "#D7EEE6"
-                          : "transparent",
-                    }}
-                  >
-                    {txt(
-                      label,
-                      16,
-                      showDishes === (i === 1) ? patina : muted,
-                      true,
-                    )}
+                open={(d) => {
+                  date(d);
+                  switchTab("home");
+                }}
+              />
+            )}
+            {home && (
+              <>
+                <View style={[row, { justifyContent: "space-between" }]}>
+                  {icon("chevron-left", "Предыдущий день", () =>
+                    date(shift(day, -1)),
+                  )}
+                  <Pressable onPress={() => date(today)}>
+                    {txt(title, 18, fg, true)}
                   </Pressable>
-                ))}
-              </View>
-              {mine.length === 0 && (
-                <View
-                  style={{ gap: 9, paddingVertical: 36, alignItems: "center" }}
-                >
-                  <Feather
-                    name={showDishes ? "book-open" : "package"}
-                    size={32}
-                    color={patina}
-                  />
-                  {txt(
-                    showDishes
-                      ? "Пока нет своих блюд"
-                      : "Пока нет своих продуктов",
-                    18,
-                    fg,
-                    true,
-                  )}
-                  {txt(
-                    showDishes
-                      ? "Добавь ингредиенты и укажи вес готового блюда."
-                      : "Внеси БЖУ с упаковки один раз.",
-                    15,
-                    muted,
-                    false,
-                    { textAlign: "center" },
+                  {icon("chevron-right", "Следующий день", () =>
+                    date(shift(day, 1)),
                   )}
                 </View>
-              )}
-              {mine.map((f) => (
-                <Pressable
-                  key={f.id}
-                  onPress={() => choose(f)}
-                  style={{ ...tile, gap: 7 }}
-                >
-                  <View style={row}>
-                    {txt(f.name, 17, fg, true, flex)}
-                    <Feather name="chevron-right" size={18} color={muted} />
-                  </View>
-                  {txt(Math.round(f.v[0]) + " ккал на 100 г", 14, muted)}
-                  {txt(details(f.v), 14, patina)}
-                  {f.parts &&
-                    txt(f.parts.map((p) => p.name).join(", "), 14, muted)}
-                </Pressable>
-              ))}
-            </>
-          )}
-          {page === "search" && (
-            <>
-              {input("Продукт, штрихкод или «2 банана»", q, query, false, {
-                autoFocus: true,
-                clearButtonMode: "while-editing",
-              })}
-              {!recipe && (
-                <View style={row}>
-                  <View style={flex}>
-                    {btn("Свой продукт", () => create(false))}
-                  </View>
-                  <View style={flex}>
-                    {btn("Своё блюдо", () => create(true))}
-                  </View>
-                </View>
-              )}
-              {fast ? (
-                <View style={{ gap: 14 }}>
-                  {txt(fast.food.name, 21, fg, true)}
-                  {power(sum([{ ...fast.food, g: fast.g }]))}
-                  {btn(
-                    (recipe ? "В блюдо " : "Записать ") + fmt(fast.g) + " г",
-                    () => add(fast.food, fast.g),
-                    true,
-                  )}
-                </View>
-              ) : (
-                txt(q ? "Результаты" : "Недавние и популярные", 15, muted)
-              )}
-              <View style={{ gap: 5 }}>
-                {results.map((f) => (
-                  <Pressable
-                    key={f.id}
-                    onPress={() => choose(f)}
-                    style={{ ...tile, ...row }}
-                  >
-                    <View style={{ flex: 1, gap: 4 }}>
-                      {txt(f.name, 17, fg, true)}
-                      {txt(Math.round(f.v[0]) + " ккал на 100 г", 14, muted)}
+                {summary(total)}
+                {pending.map((x) => (
+                  <View key={x.id} style={{ ...tile, gap: 10 }}>
+                    {txt("ChatGPT   " + x.day, 14, muted)}
+                    {txt(x.name + "   " + fmt(x.g) + " г", 17, fg, true)}
+                    {power(sum([x]))}
+                    <View style={row}>
+                      <View style={flex}>
+                        {btn("Записать", () => flag("approved", x), true)}
+                      </View>
+                      {btn("Отклонить", () => flag("removed", x))}
                     </View>
-                    <Feather name="chevron-right" size={18} color={muted} />
-                  </Pressable>
+                  </View>
                 ))}
-              </View>
-              {!fast &&
-                !results.length &&
-                txt("Попробуйте название бренда или штрихкод", 16, muted)}
-            </>
-          )}
-          {page === "portion" && (
-            <>
-              {txt(food.name, 25, fg, true)}
-              {food.code && txt("Open Food Facts   " + food.code, 14, muted)}
-              {food.parts && (
-                <View style={{ ...tile, gap: 8 }}>
-                  {txt("Состав на " + fmt(food.mass) + " г", 15, patina, true)}
-                  {food.parts.map((part, i) => (
-                    <View key={i} style={row}>
-                      {txt(part.name, 15, fg, false, flex)}
-                      {txt(fmt(part.g) + " г", 15, muted)}
+                {txt("Дневник", 21, fg, true, { marginTop: 14 })}
+                <View style={{ gap: 5 }}>
+                  {entries.map((x, i) => (
+                    <View
+                      key={x.id}
+                      style={{
+                        ...tile,
+                        ...row,
+                        borderTopLeftRadius: i ? 4 : 14,
+                        borderTopRightRadius: i ? 4 : 14,
+                        borderBottomLeftRadius:
+                          i === entries.length - 1 ? 14 : 4,
+                        borderBottomRightRadius:
+                          i === entries.length - 1 ? 14 : 4,
+                        paddingRight: 4,
+                      }}
+                    >
+                      <View style={{ flex: 1, gap: 7 }}>
+                        <View style={{ ...row, gap: 6 }}>
+                          {txt(x.name, 16, fg, true, flex)}
+                          {txt(Math.round(sum([x])[0]) + " ккал", 15, fg, true)}
+                        </View>
+                        <View style={{ ...row, gap: 10, flexWrap: "wrap" }}>
+                          {txt(fmt(x.g) + " г", 14, muted)}
+                          {txt(details(sum([x])), 14, patina)}
+                        </View>
+                        {x.source &&
+                          txt(
+                            x.estimated ? "Оценка ChatGPT" : "ChatGPT",
+                            13,
+                            muted,
+                          )}
+                      </View>
+                      {icon("x", "Удалить " + x.name, () => {
+                        flag("removed", x);
+                        undo(x);
+                      })}
                     </View>
                   ))}
                 </View>
-              )}
-              {food.piece &&
-                btn(piece ? "Ввести в граммах" : "Ввести в штуках", () => {
-                  weight(
-                    String(
-                      Math.round((piece ? g : g / food.piece) * 100) / 100,
-                    ),
-                  );
-                  unit(!piece);
-                })}
-              {txt(
-                piece ? "Штук по " + fmt(food.piece) + " г" : "Масса, г",
-                16,
-                muted,
-              )}
-              {input("Количество", amount, weight, true, {
-                autoFocus: true,
-                selectTextOnFocus: true,
-              })}
-              <View style={row}>
-                {(piece ? [1, 2, 3] : [50, 100, 150, 200]).map((n) => (
-                  <View style={flex} key={n}>
-                    {btn(String(n), () => weight(String(n)))}
+                {!entries.length && txt("Пока нет записей", 16, muted)}
+                {deleted?.day === day &&
+                  btn("Вернуть " + deleted.name, () => {
+                    add(deleted, deleted.g);
+                    undo(null);
+                  })}
+              </>
+            )}
+            {page === "mine" && (
+              <>
+                <View
+                  style={{
+                    ...row,
+                    gap: 4,
+                    padding: 4,
+                    borderRadius: 15,
+                    backgroundColor: card,
+                  }}
+                >
+                  {["Продукты", "Блюда"].map((label, i) => (
+                    <Pressable
+                      key={label}
+                      onPress={() => setDishes(i === 1)}
+                      style={{
+                        flex: 1,
+                        borderRadius: 12,
+                        paddingVertical: 12,
+                        alignItems: "center",
+                        backgroundColor:
+                          showDishes === (i === 1)
+                            ? dark
+                              ? "#26463D"
+                              : "#D7EEE6"
+                            : "transparent",
+                      }}
+                    >
+                      {txt(
+                        label,
+                        16,
+                        showDishes === (i === 1) ? patina : muted,
+                        true,
+                      )}
+                    </Pressable>
+                  ))}
+                </View>
+                {mine.length === 0 && (
+                  <View
+                    style={{
+                      gap: 9,
+                      paddingVertical: 36,
+                      alignItems: "center",
+                    }}
+                  >
+                    <Feather
+                      name={showDishes ? "book-open" : "package"}
+                      size={32}
+                      color={patina}
+                    />
+                    {txt(
+                      showDishes
+                        ? "Пока нет своих блюд"
+                        : "Пока нет своих продуктов",
+                      18,
+                      fg,
+                      true,
+                    )}
+                    {txt(
+                      showDishes
+                        ? "Добавь ингредиенты и укажи вес готового блюда."
+                        : "Внеси БЖУ с упаковки один раз.",
+                      15,
+                      muted,
+                      false,
+                      { textAlign: "center" },
+                    )}
                   </View>
+                )}
+                {mine.map((f) => (
+                  <Pressable
+                    key={f.id}
+                    onPress={() => choose(f)}
+                    style={{ ...tile, gap: 7 }}
+                  >
+                    <View style={row}>
+                      {txt(f.name, 17, fg, true, flex)}
+                      <Feather name="chevron-right" size={18} color={muted} />
+                    </View>
+                    {txt(Math.round(f.v[0]) + " ккал на 100 г", 14, muted)}
+                    {txt(details(f.v), 14, patina)}
+                    {f.parts &&
+                      txt(f.parts.map((p) => p.name).join(", "), 14, muted)}
+                  </Pressable>
                 ))}
-              </View>
-              {grams(g) && power(sum([{ ...food, g }]))}
-              {btn(
-                recipe
-                  ? "В блюдо"
-                  : "Записать " + (grams(g) ? fmt(g) + " г" : ""),
-                () => add(food, g),
-                true,
-                !grams(g),
-              )}
-            </>
-          )}
-          {(dish || page === "create") && (
-            <>
-              {input(
-                "Название",
-                fields[0] || "",
-                (t) => edit([t, ...fields.slice(1)]),
-                false,
-                { autoFocus: true },
-              )}
-              {!dish && (
-                <>
-                  {txt("На 100 г", 18, fg, true, { marginTop: 10 })}
-                  <View style={{ ...row, gap: 6 }}>
-                    {["Белки, г", "Жиры, г", "Углеводы, г"].map((label, i) => (
-                      <View key={label} style={{ flex: 1, gap: 6 }}>
-                        {txt(label, 14, muted)}
-                        {input(
-                          label,
-                          fields[i + 2],
-                          (t) =>
-                            edit(fields.map((a, j) => (j === i + 2 ? t : a))),
-                          true,
-                          { placeholder: "0" },
-                        )}
+              </>
+            )}
+            {page === "search" && (
+              <>
+                {input("Продукт, штрихкод или «2 банана»", q, query, false, {
+                  autoFocus: true,
+                  clearButtonMode: "while-editing",
+                })}
+                {!recipe && (
+                  <View style={row}>
+                    <View style={flex}>
+                      {btn("Свой продукт", () => create(false))}
+                    </View>
+                    <View style={flex}>
+                      {btn("Своё блюдо", () => create(true))}
+                    </View>
+                  </View>
+                )}
+                {fast ? (
+                  <View style={{ gap: 14 }}>
+                    {txt(fast.food.name, 21, fg, true)}
+                    {power(sum([{ ...fast.food, g: fast.g }]))}
+                    {btn(
+                      (recipe ? "В блюдо " : "Записать ") + fmt(fast.g) + " г",
+                      () => add(fast.food, fast.g),
+                      true,
+                    )}
+                  </View>
+                ) : (
+                  txt(q ? "Результаты" : "Недавние и популярные", 15, muted)
+                )}
+                <View style={{ gap: 5 }}>
+                  {results.map((f) => (
+                    <Pressable
+                      key={f.id}
+                      onPress={() => choose(f)}
+                      style={{ ...tile, ...row }}
+                    >
+                      <View style={{ flex: 1, gap: 4 }}>
+                        {txt(f.name, 17, fg, true)}
+                        {txt(Math.round(f.v[0]) + " ккал на 100 г", 14, muted)}
+                      </View>
+                      <Feather name="chevron-right" size={18} color={muted} />
+                    </Pressable>
+                  ))}
+                </View>
+                {!fast &&
+                  !results.length &&
+                  txt("Попробуйте название бренда или штрихкод", 16, muted)}
+              </>
+            )}
+            {page === "portion" && (
+              <>
+                {txt(food.name, 25, fg, true)}
+                {food.code && txt("Open Food Facts   " + food.code, 14, muted)}
+                {food.parts && (
+                  <View style={{ ...tile, gap: 8 }}>
+                    {txt(
+                      "Состав на " + fmt(food.mass) + " г",
+                      15,
+                      patina,
+                      true,
+                    )}
+                    {food.parts.map((part, i) => (
+                      <View key={i} style={row}>
+                        {txt(part.name, 15, fg, false, flex)}
+                        {txt(fmt(part.g) + " г", 15, muted)}
                       </View>
                     ))}
                   </View>
-                  {txt("Ккал", 14, muted)}
-                  {input(
-                    "Ккал",
-                    fields[1],
-                    (t) => edit(fields.map((a, j) => (j === 1 ? t : a))),
-                    true,
-                    {
-                      placeholder:
-                        autoEnergy && Number.isFinite(created.v[0])
-                          ? String(created.v[0])
-                          : "Автоматически по БЖУ",
-                    },
-                  )}
+                )}
+                {food.piece &&
+                  btn(piece ? "Ввести в граммах" : "Ввести в штуках", () => {
+                    weight(
+                      String(
+                        Math.round((piece ? g : g / food.piece) * 100) / 100,
+                      ),
+                    );
+                    unit(!piece);
+                  })}
+                {txt(
+                  piece ? "Штук по " + fmt(food.piece) + " г" : "Масса, г",
+                  16,
+                  muted,
+                )}
+                {input("Количество", amount, weight, true, {
+                  autoFocus: true,
+                  selectTextOnFocus: true,
+                })}
+                <View style={row}>
+                  {(piece ? [1, 2, 3] : [50, 100, 150, 200]).map((n) => (
+                    <View style={flex} key={n}>
+                      {btn(String(n), () => weight(String(n)))}
+                    </View>
+                  ))}
+                </View>
+                {grams(g) && power(sum([{ ...food, g }]))}
+                {btn(
+                  recipe
+                    ? "В блюдо"
+                    : "Записать " + (grams(g) ? fmt(g) + " г" : ""),
+                  () => add(food, g),
+                  true,
+                  !grams(g),
+                )}
+              </>
+            )}
+            {(dish || page === "create") && (
+              <>
+                {input(
+                  "Название",
+                  fields[0] || "",
+                  (t) => edit([t, ...fields.slice(1)]),
+                  false,
+                  { autoFocus: true },
+                )}
+                {!dish && (
+                  <>
+                    {txt("На 100 г", 18, fg, true, { marginTop: 10 })}
+                    <View style={{ ...row, gap: 6 }}>
+                      {["Белки, г", "Жиры, г", "Углеводы, г"].map(
+                        (label, i) => (
+                          <View key={label} style={{ flex: 1, gap: 6 }}>
+                            {txt(label, 14, muted)}
+                            {input(
+                              label,
+                              fields[i + 2],
+                              (t) =>
+                                edit(
+                                  fields.map((a, j) => (j === i + 2 ? t : a)),
+                                ),
+                              true,
+                              { placeholder: "0" },
+                            )}
+                          </View>
+                        ),
+                      )}
+                    </View>
+                    {txt("Ккал", 14, muted)}
+                    {input(
+                      "Ккал",
+                      fields[1],
+                      (t) => edit(fields.map((a, j) => (j === 1 ? t : a))),
+                      true,
+                      {
+                        placeholder:
+                          autoEnergy && Number.isFinite(created.v[0])
+                            ? String(created.v[0])
+                            : "Автоматически по БЖУ",
+                      },
+                    )}
+                    {txt(
+                      "Можно указать калорийность с упаковки или оставить расчёт по БЖУ.",
+                      14,
+                      muted,
+                      false,
+                      { lineHeight: 20 },
+                    )}
+                  </>
+                )}
+                {dish && (
+                  <>
+                    {parts.map((x) => (
+                      <View key={x.id} style={row}>
+                        {txt(x.name, 16, fg, false, flex)}
+                        {txt(fmt(x.g) + " г")}
+                        {icon("x", "Убрать", () =>
+                          ingredients(parts.filter((p) => p !== x)),
+                        )}
+                      </View>
+                    ))}
+                    {btn("Добавить ингредиент", () => {
+                      query("");
+                      go("search");
+                    })}
+                    {txt("Вес готового блюда, г", 16, muted)}
+                    {input(
+                      String(parts.reduce((n, x) => n + x.g, 0)),
+                      yieldG,
+                      output,
+                      true,
+                    )}
+                    {grams(mass) && (
+                      <>
+                        {txt("На 100 г", 15, muted)}
+                        {power(created.v)}
+                      </>
+                    )}
+                  </>
+                )}
+                {btn(
+                  "Сохранить",
+                  () => {
+                    const f = {
+                      ...created,
+                      id: randomUUID(),
+                      ...(dish
+                        ? {
+                            parts: parts.map(({ name, g, v }) => ({
+                              name,
+                              g,
+                              v,
+                            })),
+                            mass,
+                          }
+                        : {}),
+                    };
+                    save({ custom: { ...db.custom, [f.id]: f } });
+                    cooking(false);
+                    query("");
+                    if (library) {
+                      setDishes(dish);
+                      go("mine");
+                    } else choose(f);
+                  },
+                  true,
+                  !valid(created) || (dish && (!parts.length || !grams(mass))),
+                )}
+              </>
+            )}
+            {page === "settings" && (
+              <>
+                {txt("Оформление", 20, fg, true)}
+                <View style={row}>
+                  {["dark", "light"].map((theme, i) => (
+                    <View key={theme} style={flex}>
+                      {btn(
+                        i ? "Светлое" : "Тёмное",
+                        () => save({ theme }),
+                        dark === !i,
+                      )}
+                    </View>
+                  ))}
+                </View>
+                {txt("Каталог", 20, fg, true, { marginTop: 16 })}
+                <Pressable
+                  onPress={() =>
+                    Linking.openURL("https://world.openfoodfacts.org/data")
+                  }
+                >
+                  {txt("Open Food Facts · Россия и СНГ", 16, patina, true)}
+                </Pressable>
+                <Pressable
+                  onPress={() =>
+                    Linking.openURL(
+                      "https://opendatacommons.org/licenses/odbl/1-0/",
+                    )
+                  }
+                >
                   {txt(
-                    "Можно указать калорийность с упаковки или оставить расчёт по БЖУ.",
+                    "Данные участников Open Food Facts, ODbL 1.0. Сверяйте значения с этикеткой.",
                     14,
                     muted,
                     false,
                     { lineHeight: 20 },
                   )}
-                </>
-              )}
-              {dish && (
-                <>
-                  {parts.map((x) => (
-                    <View key={x.id} style={row}>
-                      {txt(x.name, 16, fg, false, flex)}
-                      {txt(fmt(x.g) + " г")}
-                      {icon("x", "Убрать", () =>
-                        ingredients(parts.filter((p) => p !== x)),
-                      )}
-                    </View>
-                  ))}
-                  {btn("Добавить ингредиент", () => {
-                    query("");
-                    go("search");
-                  })}
-                  {txt("Вес готового блюда, г", 16, muted)}
-                  {input(
-                    String(parts.reduce((n, x) => n + x.g, 0)),
-                    yieldG,
-                    output,
-                    true,
-                  )}
-                  {grams(mass) && (
-                    <>
-                      {txt("На 100 г", 15, muted)}
-                      {power(created.v)}
-                    </>
-                  )}
-                </>
-              )}
-              {btn(
-                "Сохранить",
-                () => {
-                  const f = {
-                    ...created,
-                    id: randomUUID(),
-                    ...(dish
-                      ? {
-                          parts: parts.map(({ name, g, v }) => ({
-                            name,
-                            g,
-                            v,
-                          })),
-                          mass,
-                        }
-                      : {}),
-                  };
-                  save({ custom: { ...db.custom, [f.id]: f } });
-                  cooking(false);
-                  query("");
-                  if (library) {
-                    setDishes(dish);
-                    go("mine");
-                  } else choose(f);
-                },
-                true,
-                !valid(created) || (dish && (!parts.length || !grams(mass))),
-              )}
-            </>
-          )}
-          {page === "settings" && (
-            <>
-              {txt("Оформление", 20, fg, true)}
-              <View style={row}>
-                {["dark", "light"].map((theme, i) => (
-                  <View key={theme} style={flex}>
-                    {btn(
-                      i ? "Светлое" : "Тёмное",
-                      () => save({ theme }),
-                      dark === !i,
+                </Pressable>
+                {txt("ChatGPT", 20, fg, true, { marginTop: 16 })}
+                {Platform.OS === "web" ? (
+                  txt("Подключение доступно на телефоне", 16, muted)
+                ) : (
+                  <>
+                    {txt(
+                      status ||
+                        "Для синхронизации нужен личный сервер Sizy Food",
+                      16,
+                      muted,
                     )}
-                  </View>
-                ))}
-              </View>
-              {txt("Каталог", 20, fg, true, { marginTop: 16 })}
-              <Pressable
-                onPress={() =>
-                  Linking.openURL("https://world.openfoodfacts.org/data")
-                }
-              >
-                {txt("Open Food Facts · Россия и СНГ", 16, patina, true)}
-              </Pressable>
-              <Pressable
-                onPress={() =>
-                  Linking.openURL(
-                    "https://opendatacommons.org/licenses/odbl/1-0/",
-                  )
-                }
-              >
-                {txt(
-                  "Данные участников Open Food Facts, ODbL 1.0. Сверяйте значения с этикеткой.",
-                  14,
-                  muted,
-                  false,
-                  { lineHeight: 20 },
+                    {!connection ? (
+                      <>
+                        {input(
+                          "https://food.example.org",
+                          url,
+                          address,
+                          false,
+                          {
+                            autoCapitalize: "none",
+                          },
+                        )}
+                        {input("Ключ устройства", token, secret, false, {
+                          secureTextEntry: true,
+                        })}
+                        {btn(
+                          "Синхронизировать дневник",
+                          () => refresh({ url, token }, true),
+                          true,
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {Object.entries({
+                          read: "Чтение дневника",
+                          write: "Добавление еды",
+                          auto: "Запись без подтверждения",
+                        }).map(([k, l]) => (
+                          <View key={k} style={row}>
+                            {txt(l, 16, fg, false, flex)}
+                            {btn(
+                              db.rights[k] ? "Вкл" : "Выкл",
+                              () => {
+                                save({
+                                  rights: { ...db.rights, [k]: !db.rights[k] },
+                                });
+                                message("Ожидание синхронизации");
+                              },
+                              db.rights[k],
+                            )}
+                          </View>
+                        ))}
+                        {txt(
+                          "Права меняются на сервере после синхронизации. Перед отключением отзовите доступ.",
+                          15,
+                          muted,
+                        )}
+                        {btn("Отключить телефон", async () => {
+                          await connect(null);
+                          link(null);
+                          message("");
+                        })}
+                      </>
+                    )}
+                  </>
                 )}
-              </Pressable>
-              {txt("ChatGPT", 20, fg, true, { marginTop: 16 })}
-              {Platform.OS === "web" ? (
-                txt("Подключение доступно на телефоне", 16, muted)
-              ) : (
-                <>
-                  {txt(
-                    status || "Для синхронизации нужен личный сервер Sizy Food",
-                    16,
-                    muted,
-                  )}
-                  {!connection ? (
-                    <>
-                      {input("https://food.example.org", url, address, false, {
-                        autoCapitalize: "none",
-                      })}
-                      {input("Ключ устройства", token, secret, false, {
-                        secureTextEntry: true,
-                      })}
-                      {btn(
-                        "Синхронизировать дневник",
-                        () => refresh({ url, token }, true),
-                        true,
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      {Object.entries({
-                        read: "Чтение дневника",
-                        write: "Добавление еды",
-                        auto: "Запись без подтверждения",
-                      }).map(([k, l]) => (
-                        <View key={k} style={row}>
-                          {txt(l, 16, fg, false, flex)}
-                          {btn(
-                            db.rights[k] ? "Вкл" : "Выкл",
-                            () => {
-                              save({
-                                rights: { ...db.rights, [k]: !db.rights[k] },
-                              });
-                              message("Ожидание синхронизации");
-                            },
-                            db.rights[k],
-                          )}
-                        </View>
-                      ))}
-                      {txt(
-                        "Права меняются на сервере после синхронизации. Перед отключением отзовите доступ.",
-                        15,
-                        muted,
-                      )}
-                      {btn("Отключить телефон", async () => {
-                        await connect(null);
-                        link(null);
-                        message("");
-                      })}
-                    </>
-                  )}
-                </>
-              )}
-            </>
-          )}
-        </ScrollView>
-        {page === "mine" &&
-          btn(
-            showDishes ? "Создать блюдо" : "Создать продукт",
-            () => create(showDishes),
-            true,
-          )}
-        {home &&
-          btn(
-            "Добавить еду",
-            () => {
-              query("");
-              cooking(false);
-              setLibrary(false);
-              go("search");
-            },
-            true,
-          )}
+              </>
+            )}
+          </ScrollView>
+        </Animated.View>
+        {root && (
+          <Dock
+            {...{ tab, reduced, dark, accent, on, muted, patina }}
+            select={switchTab}
+            actionLabel={
+              library
+                ? showDishes
+                  ? "Создать блюдо"
+                  : "Создать продукт"
+                : "Добавить еду"
+            }
+            action={() => {
+              if (library) create(showDishes);
+              else {
+                query("");
+                cooking(false);
+                go("search");
+              }
+            }}
+          />
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
