@@ -232,6 +232,11 @@ function Diary({ account, setAccount, notice }) {
   }, [page, recipe, tab, reduced]);
   const colors = palette(dark);
   const { bg, card, fg, muted, accent, on, accentText } = colors;
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    document.documentElement.style.setProperty("--sizy-top-edge", bg);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
+  }, [bg]);
   const txt = (s, size = 16, color = fg, bold = false, style = {}) => (
     <Text
       style={{
@@ -436,7 +441,11 @@ function Diary({ account, setAccount, notice }) {
           });
   const home = page === "home";
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
+    <SafeAreaView
+      // The web root already applies the safe area around the whole diary.
+      edges={Platform.OS === "web" ? [] : undefined}
+      style={{ flex: 1, backgroundColor: bg }}
+    >
       <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}

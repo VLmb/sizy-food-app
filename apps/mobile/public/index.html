@@ -2,18 +2,51 @@
 <html lang="ru">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="theme-color" content="#FFFFFF" />
+    <script>
+      if (navigator.standalone === true ||
+          (CSS.supports("-webkit-touch-callout", "none") && matchMedia("(display-mode: standalone)").matches)) {
+        document.documentElement.classList.add("sizy-ios-standalone");
+      }
+    </script>
     <title>%WEB_TITLE%</title>
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Sizy Food" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <style id="expo-reset">
-      html, body { height: 100%; }
-      body { overflow: hidden; }
-      #root { display: flex; height: 100%; flex: 1; }
+      html, body, #root { height: 100%; height: 100dvh; }
+      body { overflow: hidden; overscroll-behavior-y: none; background: var(--sizy-top-edge, #FFFFFF); }
+      /* Live CSS insets also follow orientation changes and returns from sign-in. */
+      #root {
+        display: flex;
+        flex: 1;
+        box-sizing: border-box;
+        padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+                 env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+      }
+      #sizy-top-edge {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: env(safe-area-inset-top, 0px);
+        pointer-events: none;
+        z-index: 2147483647;
+        background-color: var(--sizy-top-edge, #FFFFFF);
+      }
+      /* Match Lift: let WebKit sample a solid colour even with a zero top inset,
+         without painting over the header or moving its buttons. */
+      .sizy-ios-standalone #sizy-top-edge {
+        min-height: 11px;
+        -webkit-background-clip: text;
+        background-clip: text;
+      }
     </style>
   </head>
-  <body>
+  <body><div id="sizy-top-edge" aria-hidden="true"></div>
     <noscript>Для работы Sizy Food включите JavaScript.</noscript>
     <div id="root"></div>
   </body>
