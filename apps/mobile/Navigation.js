@@ -17,7 +17,6 @@ const tabs = [
   ["home", "Дневник", "book-open"],
   ["calendar", "Календарь", "calendar"],
   ["mine", "Мои", "bookmark"],
-  ["settings", "Настройки", "settings"],
 ];
 const native = Platform.OS !== "web";
 const isTab = (page) => tabs.some(([key]) => key === page);
@@ -275,19 +274,20 @@ export function Dock({
     ([key, label]) =>
       labels[key] ?? label.length * 9 * Math.min(fontScale, 1.2),
   );
+  const count = tabs.length;
   const longest = Math.max(...labelWidths);
   const limit = Math.min(width, 540) - (width < 360 ? 16 : 28);
-  const item = Math.max(40, Math.min(48, (limit - 72 - longest) / 4));
+  const item = Math.max(40, Math.min(48, (limit - 72 - longest) / count));
   const gap = Math.min(
     4,
-    Math.max(0, (limit - 60 - longest - 4 * item - 6) / 4),
+    Math.max(0, (limit - 60 - longest - count * item - 6) / count),
   );
   const room = Math.max(
     0,
-    Math.min(longest + 6, limit - 60 - 4 * (item + gap)),
+    Math.min(longest + 6, limit - 60 - count * (item + gap)),
   );
   const extra = Math.min(room, labelWidths[active] + 6);
-  const step = item + gap + (room - extra) / 4;
+  const step = item + gap + (room - extra) / count;
   const x = (i) => i * step + (i > active ? extra : 0);
   const pillLeft = useGlide(x(active), reduced);
   const pillWidth = useGlide(item + extra, reduced);
@@ -327,7 +327,7 @@ export function Dock({
       </View>
       <View
         accessibilityRole="tablist"
-        style={{ width: 4 * (item + gap) + room, height: 48 }}
+        style={{ width: count * (item + gap) + room, height: 48 }}
       >
         <Animated.View
           pointerEvents="none"

@@ -39,13 +39,13 @@ with sync_playwright() as pw:
     p.reload()
     p.get_by_text('Банан',exact=True).first.wait_for()
     shot('light')
-    tab('Настройки')
+    p.get_by_role('button',name='Настройки').click()
     click('Тёмное')
-    tab('Дневник')
+    p.get_by_label('Назад').click()
     shot('dark')
-    tab('Настройки')
+    p.get_by_role('button',name='Настройки').click()
     click('Светлое')
-    tab('Дневник')
+    p.get_by_label('Назад').click()
     click('Добавить еду')
     click('Своё блюдо')
     p.get_by_placeholder('Название').fill('Творог с бананом')
@@ -114,13 +114,20 @@ with sync_playwright() as pw:
     p.get_by_text('Sizy Food').wait_for()
     p.set_viewport_size({'width':320,'height':650})
     p.emulate_media(reduced_motion='reduce')
-    for label in ('Настройки','Мои','Календарь','Дневник'):
+    for label in ('Мои','Календарь','Дневник'):
         tab(label)
         p.wait_for_timeout(100)
         assert p.get_by_role('tab',name=label).get_attribute('aria-selected')=='true'
         assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        if label=='Настройки':
-            p.screenshot(path='/tmp/foodnarrow.png')
+        assert p.get_by_role('tab').count()==3
+        gear=p.get_by_role('button',name='Настройки')
+        box=gear.bounding_box()
+        assert box['x']>240 and box['y']<50
+        gear.click()
+        p.get_by_text('Оформление').wait_for()
+        assert not p.get_by_role('tablist').count()
+        p.get_by_label('Назад').click()
+        assert p.get_by_role('tab',name=label).get_attribute('aria-selected')=='true'
     tab('Календарь')
     click('Добавить еду')
     assert not p.get_by_role('tablist').count()

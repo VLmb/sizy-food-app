@@ -211,7 +211,12 @@ function Diary() {
     </Touch>
   );
   const icon = (name, label, fn) => (
-    <Pressable accessibilityLabel={label} onPress={fn} style={{ padding: 11 }}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={fn}
+      style={{ padding: 11 }}
+    >
       <Feather name={name} size={22} color={fg} />
     </Pressable>
   );
@@ -398,6 +403,7 @@ function Diary() {
           <View style={[row, { minHeight: 44 }]}>
             {!root && icon("chevron-left", "Назад", back)}
             {txt(home ? "Sizy Food" : titles[page], 25, fg, true, flex)}
+            {root && icon("settings", "Настройки", () => go("settings"))}
           </View>
           {error && txt(error, 15, "#C87575")}
           <ScrollView
