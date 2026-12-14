@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import {
   View,
+  Linking,
   Text,
   TextInput,
   ScrollView,
@@ -16,6 +17,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import Feather from "@expo/vector-icons/Feather";
 import { search, sum, valid, grams, quick } from "./foods";
+import Calendar from "./Calendar";
 import { connect, sync } from "./sync";
 
 const dateKey = (d) =>
@@ -52,6 +54,8 @@ export default function App() {
   );
 }
 function Diary() {
+  const [library, setLibrary] = useState(false);
+  const [showDishes, setDishes] = useState(false);
   const [deleted, undo] = useState(null);
   const [db, set] = useState(null),
     [error, warn] = useState(""),
@@ -151,11 +155,14 @@ function Diary() {
       return () => clearTimeout(t);
     }
   }, [db, connection]);
-  const dark = (db?.theme || "dark") !== "light";
+  const dark = (db?.theme || "light") !== "light";
   function back() {
+    if (page === "mine") setLibrary(false);
     go(
       page === "portion" || page === "create" || page === "dish"
-        ? "search"
+        ? (library && !recipe) || (library && page === "dish")
+          ? "mine"
+          : "search"
         : page === "search" && recipe
           ? "dish"
           : "home",
@@ -169,10 +176,11 @@ function Diary() {
       return true;
     });
     return () => sub.remove();
-  }, [page, recipe]);
+  }, [page, recipe, library]);
   const [bg, card, fg, muted, accent, on] = dark
     ? ["#141414", "#1e1e1e", "#f2f2ef", "#aaa9a4", "#e09a2d", "#141414"]
-    : ["#fff", "#f5f5f5", "#171717", "#666", "#171717", "#fff"];
+    : ["#FFFEFC", "#F5F5F1", "#182822", "#606D68", "#FF9A42", "#30200F"];
+  const patina = dark ? "#74CBB6" : "#176D5C";
   const txt = (s, size = 16, color = fg, bold = false, style = {}) => (
     <Text
       style={{
@@ -266,6 +274,7 @@ function Diary() {
       go("dish");
     } else {
       save({ items: { ...db.items, [x.id]: x } });
+      setLibrary(false);
       go("home");
     }
   }
@@ -288,13 +297,70 @@ function Diary() {
       ? sum(parts).map((n) => (n * 100) / mass)
       : fields.slice(1).map(num),
   };
+  const autoEnergy = !dish && fields.length === 5 && !fields[1].trim();
+  if (autoEnergy)
+    created.v[0] = Math.round(
+      created.v[1] * 4 + created.v[2] * 9 + created.v[3] * 4,
+    );
+  const mine = custom
+    .filter((f) => Boolean(f.parts) === showDishes)
+    .sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  function create(wantDish) {
+    const name = library ? "" : q;
+    edit(wantDish ? [name] : [name, "", "", "", ""]);
+    if (wantDish) {
+      ingredients([]);
+      output("");
+      cooking(true);
+    }
+    go(wantDish ? "dish" : "create");
+  }
   const power = (v) => (
     <View style={{ gap: 6 }}>
       {txt(Math.round(v[0]) + " ккал", 24, fg, true)}
       {txt(details(v), 15, muted)}
     </View>
   );
+  const summary = (values, label, caption) => (
+    <View
+      style={{
+        ...tile,
+        padding: 20,
+        borderRadius: 22,
+        backgroundColor: dark ? "#1B2B28" : "#E3F3ED",
+        gap: 14,
+      }}
+    >
+      {label && (
+        <View
+          style={{
+            ...row,
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 5,
+          }}
+        >
+          {txt(label, 16, patina, true)}
+          {txt(caption, 13, muted)}
+        </View>
+      )}
+      <View style={[row, { alignItems: "baseline", gap: 8 }]}>
+        {txt(Math.round(values[0]), 48, patina, true, { letterSpacing: -1.8 })}
+        {txt("ккал", 18, patina)}
+      </View>
+      <View style={row}>
+        {["Белки", "Жиры", "Углеводы"].map((label, i) => (
+          <View key={label} style={{ flex: 1, gap: 4 }}>
+            {txt(label, 14, muted)}
+            {txt(fmt(values[i + 1]) + " г", 19, fg, true)}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
   const titles = {
+    calendar: "Календарь",
+    mine: "Мои",
     search: recipe ? "Ингредиент" : "Добавить",
     portion: "Порция",
     create: "Свой продукт",
@@ -330,6 +396,20 @@ function Diary() {
         <View style={row}>
           {!home && icon("chevron-left", "Назад", back)}
           {txt(home ? "Sizy Food" : titles[page], 25, fg, true, flex)}
+          {home && (
+            <Pressable
+              accessibilityLabel="Мои продукты и блюда"
+              onPress={() => {
+                setLibrary(true);
+                query("");
+                go("mine");
+              }}
+              style={{ paddingVertical: 12, paddingHorizontal: 5 }}
+            >
+              {txt("Мои", 16, patina, true)}
+            </Pressable>
+          )}
+          {home && icon("calendar", "Календарь", () => go("calendar"))}
           {home && icon("settings", "Настройки", () => go("settings"))}
         </View>
         {error && txt(error, 15, "#C87575")}
@@ -339,6 +419,28 @@ function Diary() {
           contentContainerStyle={{ gap: 12, paddingBottom: 24 }}
           showsVerticalScrollIndicator={false}
         >
+          {page === "calendar" && (
+            <Calendar
+              {...{
+                items: recent,
+                day,
+                today,
+                txt,
+                icon,
+                summary,
+                dark,
+                card,
+                fg,
+                muted,
+                patina,
+                accent,
+              }}
+              open={(d) => {
+                date(d);
+                go("home");
+              }}
+            />
+          )}
           {home && (
             <>
               <View style={[row, { justifyContent: "space-between" }]}>
@@ -352,22 +454,7 @@ function Diary() {
                   date(shift(day, 1)),
                 )}
               </View>
-              <View style={{ ...tile, padding: 20, gap: 18 }}>
-                <View style={[row, { alignItems: "baseline" }]}>
-                  {txt(Math.round(total[0]), 52, accent, true, {
-                    letterSpacing: -2,
-                  })}
-                  {txt("ккал", 18, muted)}
-                </View>
-                <View style={row}>
-                  {["Белки", "Жиры", "Углеводы"].map((s, i) => (
-                    <View key={s} style={{ flex: 1, gap: 5 }}>
-                      {txt(s, 14, muted)}
-                      {txt(fmt(total[i + 1]) + " г", 20, fg, true)}
-                    </View>
-                  ))}
-                </View>
-              </View>
+              {summary(total)}
               {pending.map((x) => (
                 <View key={x.id} style={{ ...tile, gap: 10 }}>
                   {txt("ChatGPT   " + x.day, 14, muted)}
@@ -397,21 +484,22 @@ function Diary() {
                       paddingRight: 4,
                     }}
                   >
-                    <View style={{ flex: 1, gap: 4 }}>
-                      {txt(x.name, 17, fg, true)}
-                      {txt(
-                        fmt(x.g) +
-                          " г" +
-                          (x.source
-                            ? x.estimated
-                              ? "   Оценка ChatGPT"
-                              : "   ChatGPT"
-                            : ""),
-                        14,
-                        muted,
-                      )}
+                    <View style={{ flex: 1, gap: 7 }}>
+                      <View style={{ ...row, gap: 6 }}>
+                        {txt(x.name, 16, fg, true, flex)}
+                        {txt(Math.round(sum([x])[0]) + " ккал", 15, fg, true)}
+                      </View>
+                      <View style={{ ...row, gap: 10, flexWrap: "wrap" }}>
+                        {txt(fmt(x.g) + " г", 14, muted)}
+                        {txt(details(sum([x])), 14, patina)}
+                      </View>
+                      {x.source &&
+                        txt(
+                          x.estimated ? "Оценка ChatGPT" : "ChatGPT",
+                          13,
+                          muted,
+                        )}
                     </View>
-                    {txt(Math.round(sum([x])[0]) + " ккал", 15)}
                     {icon("x", "Удалить " + x.name, () => {
                       flag("removed", x);
                       undo(x);
@@ -427,28 +515,102 @@ function Diary() {
                 })}
             </>
           )}
+          {page === "mine" && (
+            <>
+              <View
+                style={{
+                  ...row,
+                  gap: 4,
+                  padding: 4,
+                  borderRadius: 15,
+                  backgroundColor: card,
+                }}
+              >
+                {["Продукты", "Блюда"].map((label, i) => (
+                  <Pressable
+                    key={label}
+                    onPress={() => setDishes(i === 1)}
+                    style={{
+                      flex: 1,
+                      borderRadius: 12,
+                      paddingVertical: 12,
+                      alignItems: "center",
+                      backgroundColor:
+                        showDishes === (i === 1)
+                          ? dark
+                            ? "#26463D"
+                            : "#D7EEE6"
+                          : "transparent",
+                    }}
+                  >
+                    {txt(
+                      label,
+                      16,
+                      showDishes === (i === 1) ? patina : muted,
+                      true,
+                    )}
+                  </Pressable>
+                ))}
+              </View>
+              {mine.length === 0 && (
+                <View
+                  style={{ gap: 9, paddingVertical: 36, alignItems: "center" }}
+                >
+                  <Feather
+                    name={showDishes ? "book-open" : "package"}
+                    size={32}
+                    color={patina}
+                  />
+                  {txt(
+                    showDishes
+                      ? "Пока нет своих блюд"
+                      : "Пока нет своих продуктов",
+                    18,
+                    fg,
+                    true,
+                  )}
+                  {txt(
+                    showDishes
+                      ? "Добавь ингредиенты и укажи вес готового блюда."
+                      : "Внеси БЖУ с упаковки один раз.",
+                    15,
+                    muted,
+                    false,
+                    { textAlign: "center" },
+                  )}
+                </View>
+              )}
+              {mine.map((f) => (
+                <Pressable
+                  key={f.id}
+                  onPress={() => choose(f)}
+                  style={{ ...tile, gap: 7 }}
+                >
+                  <View style={row}>
+                    {txt(f.name, 17, fg, true, flex)}
+                    <Feather name="chevron-right" size={18} color={muted} />
+                  </View>
+                  {txt(Math.round(f.v[0]) + " ккал на 100 г", 14, muted)}
+                  {txt(details(f.v), 14, patina)}
+                  {f.parts &&
+                    txt(f.parts.map((p) => p.name).join(", "), 14, muted)}
+                </Pressable>
+              ))}
+            </>
+          )}
           {page === "search" && (
             <>
-              {input("Продукт или порция, например 2 банана", q, query, false, {
+              {input("Продукт, штрихкод или «2 банана»", q, query, false, {
                 autoFocus: true,
                 clearButtonMode: "while-editing",
               })}
               {!recipe && (
                 <View style={row}>
                   <View style={flex}>
-                    {btn("Свой продукт", () => {
-                      edit([q, "", "", "", ""]);
-                      go("create");
-                    })}
+                    {btn("Свой продукт", () => create(false))}
                   </View>
                   <View style={flex}>
-                    {btn("Своё блюдо", () => {
-                      edit([q]);
-                      ingredients([]);
-                      output("");
-                      cooking(true);
-                      go("dish");
-                    })}
+                    {btn("Своё блюдо", () => create(true))}
                   </View>
                 </View>
               )}
@@ -482,16 +644,24 @@ function Diary() {
               </View>
               {!fast &&
                 !results.length &&
-                txt(
-                  "Попробуйте другое название или поиск на английском",
-                  16,
-                  muted,
-                )}
+                txt("Попробуйте название бренда или штрихкод", 16, muted)}
             </>
           )}
           {page === "portion" && (
             <>
               {txt(food.name, 25, fg, true)}
+              {food.code && txt("Open Food Facts   " + food.code, 14, muted)}
+              {food.parts && (
+                <View style={{ ...tile, gap: 8 }}>
+                  {txt("Состав на " + fmt(food.mass) + " г", 15, patina, true)}
+                  {food.parts.map((part, i) => (
+                    <View key={i} style={row}>
+                      {txt(part.name, 15, fg, false, flex)}
+                      {txt(fmt(part.g) + " г", 15, muted)}
+                    </View>
+                  ))}
+                </View>
+              )}
               {food.piece &&
                 btn(piece ? "Ввести в граммах" : "Ввести в штуках", () => {
                   weight(
@@ -530,19 +700,53 @@ function Diary() {
           )}
           {(dish || page === "create") && (
             <>
-              {fields.map((v, i) => (
-                <View key={i} style={{ gap: 6 }}>
-                  {i === 1 && txt("На 100 г", 17, fg, true)}
+              {input(
+                "Название",
+                fields[0] || "",
+                (t) => edit([t, ...fields.slice(1)]),
+                false,
+                { autoFocus: true },
+              )}
+              {!dish && (
+                <>
+                  {txt("На 100 г", 18, fg, true, { marginTop: 10 })}
+                  <View style={{ ...row, gap: 6 }}>
+                    {["Белки, г", "Жиры, г", "Углеводы, г"].map((label, i) => (
+                      <View key={label} style={{ flex: 1, gap: 6 }}>
+                        {txt(label, 14, muted)}
+                        {input(
+                          label,
+                          fields[i + 2],
+                          (t) =>
+                            edit(fields.map((a, j) => (j === i + 2 ? t : a))),
+                          true,
+                          { placeholder: "0" },
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                  {txt("Ккал", 14, muted)}
                   {input(
-                    ["Название", "Ккал", "Белки, г", "Жиры, г", "Углеводы, г"][
-                      i
-                    ],
-                    v,
-                    (t) => edit(fields.map((a, j) => (i === j ? t : a))),
-                    i > 0,
+                    "Ккал",
+                    fields[1],
+                    (t) => edit(fields.map((a, j) => (j === 1 ? t : a))),
+                    true,
+                    {
+                      placeholder:
+                        autoEnergy && Number.isFinite(created.v[0])
+                          ? String(created.v[0])
+                          : "Автоматически по БЖУ",
+                    },
                   )}
-                </View>
-              ))}
+                  {txt(
+                    "Можно указать калорийность с упаковки или оставить расчёт по БЖУ.",
+                    14,
+                    muted,
+                    false,
+                    { lineHeight: 20 },
+                  )}
+                </>
+              )}
               {dish && (
                 <>
                   {parts.map((x) => (
@@ -593,7 +797,10 @@ function Diary() {
                   save({ custom: { ...db.custom, [f.id]: f } });
                   cooking(false);
                   query("");
-                  choose(f);
+                  if (library) {
+                    setDishes(dish);
+                    go("mine");
+                  } else choose(f);
                 },
                 true,
                 !valid(created) || (dish && (!parts.length || !grams(mass))),
@@ -614,6 +821,29 @@ function Diary() {
                   </View>
                 ))}
               </View>
+              {txt("Каталог", 20, fg, true, { marginTop: 16 })}
+              <Pressable
+                onPress={() =>
+                  Linking.openURL("https://world.openfoodfacts.org/data")
+                }
+              >
+                {txt("Open Food Facts · Россия и СНГ", 16, patina, true)}
+              </Pressable>
+              <Pressable
+                onPress={() =>
+                  Linking.openURL(
+                    "https://opendatacommons.org/licenses/odbl/1-0/",
+                  )
+                }
+              >
+                {txt(
+                  "Данные участников Open Food Facts, ODbL 1.0. Сверяйте значения с этикеткой.",
+                  14,
+                  muted,
+                  false,
+                  { lineHeight: 20 },
+                )}
+              </Pressable>
               {txt("ChatGPT", 20, fg, true, { marginTop: 16 })}
               {Platform.OS === "web" ? (
                 txt("Подключение доступно на телефоне", 16, muted)
@@ -676,12 +906,19 @@ function Diary() {
             </>
           )}
         </ScrollView>
+        {page === "mine" &&
+          btn(
+            showDishes ? "Создать блюдо" : "Создать продукт",
+            () => create(showDishes),
+            true,
+          )}
         {home &&
           btn(
             "Добавить еду",
             () => {
               query("");
               cooking(false);
+              setLibrary(false);
               go("search");
             },
             true,

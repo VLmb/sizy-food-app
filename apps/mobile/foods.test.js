@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { search, quick, sum, catalog, valid } = require("../mobile/foods");
 test("catalog and Russian search", () => {
-  assert.equal(catalog.length, 7823);
+  assert.equal(catalog.length, 14537);
   assert.equal(search("банан")[0].piece, 118);
   assert(search("курица").length > 5);
   assert(valid(search("Банан")[0]));
@@ -21,4 +21,23 @@ test("recipe yield and total", () => {
     { v: catalog[0].v, g: 118 },
   ]);
   assert.equal(Math.round(v[0] / 3.18), 109);
+});
+test("local catalog codes, names and nutrition", () => {
+  assert.equal(new Set(catalog.map((x) => x.id)).size, catalog.length);
+  assert(catalog.every(valid));
+  assert(search("4607053473537")[0].name.includes("Простоквашино"));
+  assert(search("сырники").length > 1);
+});
+const { monthSummary, monthOffset } = require("./analytics");
+test("monthly averages ignore missing dates and include recorded zeroes", () => {
+  const x = { g: 100, v: [200, 20, 8, 12], day: "2024-02-29" };
+  const result = monthSummary(
+    [x, x, { ...x, day: "2024-02-01", g: 0 }, { ...x, day: "2024-03-01" }],
+    "2024-02",
+  );
+  assert.equal(result.count, 2);
+  assert.equal(result.cells[3], "2024-02-01");
+  assert.deepEqual(result.avg, x.v);
+  assert.equal(monthOffset("2026-01", -1), "2025-12");
+  assert.equal(monthSummary([], "2026-01").count, 0);
 });

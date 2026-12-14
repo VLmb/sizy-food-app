@@ -29,35 +29,73 @@ const staples = [
   ["Клубника", 32, 0.7, 0.3, 7.7],
   ["Голубика", 57, 0.7, 0.3, 14.5],
   ["Груша", 57, 0.4, 0.1, 15.2, 178],
+  ["Курица варёная, филе", 153, 29, 4, 0],
+  ["Курица запечённая с кожей", 239, 27, 14, 0],
+  ["Куриное бедро запечённое", 209, 26, 10.9, 0],
+  ["Яйцо сырое", 143, 12.6, 9.5, 0.7, 50],
+  ["Яичница", 196, 13.6, 14.8, 0.8],
+  ["Омлет с молоком", 154, 10.5, 11.5, 2.1],
+  ["Творог 2%", 103, 18, 2, 3.3],
+  ["Творог 9%", 159, 16.7, 9, 2],
+  ["Сметана 15%", 162, 2.6, 15, 3.6],
+  ["Сметана 20%", 206, 2.5, 20, 3.4],
+  ["Молоко 3,2%", 60, 3, 3.2, 4.7],
+  ["Кефир 2,5%", 53, 3, 2.5, 4],
+  ["Ряженка 4%", 67, 2.8, 4, 4.2],
+  ["Сыр российский", 363, 24, 29.5, 0.3],
+  ["Сырники из творога", 220, 14, 10, 19, 60],
+  ["Блины на молоке", 210, 6, 8, 28, 50],
+  ["Борщ со сметаной", 60, 3, 3, 5],
+  ["Щи из свежей капусты", 37, 2, 1.5, 4],
+  ["Пельмени варёные", 220, 10, 11, 20, 15],
+  ["Вареники с картофелем", 155, 4, 3, 28, 25],
+  ["Плов с говядиной", 195, 7, 9, 21],
+  ["Хлеб бородинский", 208, 6.9, 1.3, 40.9, 35],
+  ["Батон нарезной", 264, 7.5, 2.9, 51.4, 30],
+  ["Лаваш армянский", 275, 9, 1.2, 56],
+  ["Каша пшённая на воде", 90, 3, 0.7, 17.5],
+  ["Гречка сухая", 343, 13.3, 3.4, 71.5],
+  ["Рис белый сухой", 365, 7.1, 0.7, 80],
+  ["Говядина отварная", 215, 26, 12, 0],
+  ["Индейка филе запечённое", 135, 29, 1.6, 0],
+  ["Горбуша запечённая", 153, 24.6, 5.3, 0],
+  ["Минтай отварной", 79, 17.6, 1, 0],
+  ["Капуста белокочанная", 25, 1.3, 0.1, 5.8],
+  ["Капуста квашеная", 19, 0.9, 0.1, 4.3],
+  ["Морковь", 41, 0.9, 0.2, 9.6],
+  ["Свёкла варёная", 44, 1.7, 0.2, 10],
+  ["Лук репчатый", 40, 1.1, 0.1, 9.3],
+  ["Картофельное пюре", 106, 2, 4.2, 15],
+  ["Масло подсолнечное", 899, 0, 99.9, 0],
+  ["Чай чёрный без сахара", 1, 0, 0, 0.3, 200],
+  ["Квас хлебный", 27, 0.2, 0, 6.3, 250],
 ].map(([name, ...a], i) => ({
   id: "s" + i,
   name,
   v: a.slice(0, 4),
   piece: a[4],
 }));
-const words =
-  "куриц:chicken курин:chicken говя:beef свин:pork индей:turkey барани:lamb утка:duck кревет:shrimp тун:tuna лосос:salmon рыб:fish сыр:cheese молок:milk йогур:yogurt масл:butter банан:banana яблок:apple рис:rice яйц:egg хлеб:bread карто:potato морков:carrot огур:cucumber помидор:tomato томат:tomato перец:pepper лук:onion капуст:cabbage гриб:mushroom горох:peas фасол:beans чечев:lentil греч:buckwheat овся:oat грец:walnut орех:nut арахис:peanut шоколад:chocolate сахар:sugar печень:cookie коф:coffee чай:tea сок:juice пиво:beer вино:wine пицц:pizza суп:soup салат:salad малин:raspberr клубник:strawberr апельс:orange виноград:grape манго:mango ананас:pineapple арбуз:watermelon груш:pear персик:peach лимон:lemon авокад:avocado кукуруз:corn варен:cooked сыро:raw жарен:fried груд:breast"
-    .split(" ")
-    .map((x) => x.split(":"));
-const norm = (s) => s.toLowerCase().replace(/ё/g, "е").trim();
+const norm = (s) =>
+  s
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/(\d),(\d)/g, "$1.$2")
+    .trim();
 const catalog = staples.concat(
-  require("./usda.json").map(([name, k, p, f, c, id]) => ({
+  require("./off.json").map(([code, name, k, p, f, c]) => ({
+    id: "off" + code,
+    code,
     name,
-    id: "u" + id,
     v: [k, p, f, c],
   })),
 );
+const names = catalog.map((f) => norm(f.name) + " " + (f.code || ""));
 function search(q, custom = [], limit = 30) {
-  const terms = norm(q)
-    .split(/\s+/)
-    .map((t) => [t, words.find(([a]) => t.startsWith(a))?.[1] || t]);
-  const result = [];
-  for (const food of [...custom, ...catalog]) {
-    const name = norm(food.name);
-    if (terms.every(([t, en]) => name.includes(t) || name.includes(en)))
-      result.push(food);
-    if (result.length === limit) break;
-  }
+  const terms = norm(q).split(/\s+/);
+  const matches = (s) => terms.every((t) => s.includes(t));
+  const result = custom.filter((f) => matches(norm(f.name))).slice(0, limit);
+  for (let i = 0; i < catalog.length && result.length < limit; i++)
+    if (matches(names[i])) result.push(catalog[i]);
   return result;
 }
 function sum(items) {
