@@ -1,3 +1,4 @@
+import { accountToken } from "./account";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 const key = "sizy.food.connection";
@@ -7,7 +8,8 @@ export async function connect(value) {
   if (value) return SecureStore.setItemAsync(key, JSON.stringify(value));
   return JSON.parse(await SecureStore.getItemAsync(key));
 }
-export async function sync({ url, token }, data) {
+export async function sync({ url, token, account }, data) {
+  if (account) token = await accountToken(account);
   if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(url) || token.length < 32)
     throw Error("Проверьте HTTPS-адрес и ключ");
   const controller = new AbortController();
@@ -17,6 +19,7 @@ export async function sync({ url, token }, data) {
       method: "POST",
       headers: {
         Authorization: "Bearer " + token,
+        ...(account ? { "X-Food-Sync": "account" } : {}),
         "Content-Type": "application/json",
       },
       body: JSON.stringify(data),
