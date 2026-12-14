@@ -9,11 +9,19 @@
       "bundleIdentifier": "app.sizy.food"
     },
     "android": {
-      "package": "app.sizy.food"
+      "package": "app.sizy.food",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive.png",
+        "backgroundColor": "#FFFFFF"
+      }
     },
     "plugins": [
       "expo-secure-store",
       "expo-web-browser"
-    ]
+    ],
+    "icon": "./assets/icon.png",
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
   }
 }

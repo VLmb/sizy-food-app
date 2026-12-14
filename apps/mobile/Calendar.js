@@ -1,3 +1,4 @@
+import { palette } from "./theme";
 import React, { useState } from "react";
 import { View, Pressable } from "react-native";
 import { monthSummary, monthOffset } from "./analytics";
@@ -19,9 +20,9 @@ export default function Calendar({
   card,
   fg,
   muted,
-  patina,
   accent,
 }) {
+  const { heat } = palette(dark);
   const [month, change] = useState(day.slice(0, 7));
   const { cells, avg, days, count, peak } = monthSummary(items, month);
   const caption = new Date(month + "-01T12:00:00")
@@ -59,17 +60,7 @@ export default function Calendar({
               const strong = value && value[0] / peak > 0.73;
               const bg = !value
                 ? card
-                : strong
-                  ? dark
-                    ? "#316C61"
-                    : "#207967"
-                  : value[0] / peak > 0.4
-                    ? dark
-                      ? "#22473F"
-                      : "#A6DCCF"
-                    : dark
-                      ? "#1B3430"
-                      : "#DCF2EC";
+                : heat[strong ? 2 : value[0] / peak > 0.4 ? 1 : 0];
               const color = strong ? "#fff" : value ? fg : muted;
               return (
                 <Pressable

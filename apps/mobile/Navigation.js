@@ -1,3 +1,4 @@
+import { palette } from "./theme";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -256,8 +257,9 @@ export function Dock({
   accent,
   on,
   muted,
-  patina,
+  accentText,
 }) {
+  const colors = palette(dark);
   const { width, fontScale } = useWindowDimensions();
   const [keyboard, visible] = useState(false);
   const [labels, measure] = useState({});
@@ -297,8 +299,8 @@ export function Dock({
       style={[
         styles.dock,
         {
-          backgroundColor: dark ? "#262626" : "#FFFFFF",
-          borderColor: dark ? "#414141" : "#E1E6E3",
+          backgroundColor: colors.dock,
+          borderColor: colors.border,
           shadowOpacity: dark ? 0.48 : 0.12,
         },
       ]}
@@ -336,14 +338,14 @@ export function Dock({
             {
               left: pillLeft,
               width: pillWidth,
-              backgroundColor: dark ? "#29453E" : "#DBF1E9",
+              backgroundColor: colors.selected,
             },
           ]}
         />
         {tabs.map((entry, i) => (
           <Slot
             key={entry[0]}
-            {...{ entry, item, select, reduced, muted, highlight: patina }}
+            {...{ entry, item, select, reduced, muted, highlight: accentText }}
             x={x(i)}
             width={item + (i === active ? extra : 0)}
             active={i === active}
@@ -377,7 +379,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     borderRadius: 30,
     borderWidth: StyleSheet.hairlineWidth,
-    shadowColor: "#14231F",
+    shadowColor: "#392410",
     shadowOffset: { width: 0, height: 5 },
     shadowRadius: 14,
     elevation: 7,
