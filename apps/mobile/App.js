@@ -2,6 +2,7 @@ import { palette } from "./theme";
 import React, { useEffect, useState, useRef } from "react";
 import {
   Animated,
+  Switch,
   Image,
   View,
   Linking,
@@ -142,9 +143,13 @@ function Diary({ account, setAccount, notice }) {
         .catch(() => message("Ключ недоступен"));
     return () => { mounted.current = false; };
   }, []);
-  async function refresh(c = connection, first = false) {
+  const [syncing, setSyncing] = useState(false);
+  const [verified, setVerified] = useState(false);
+  async function refresh(c = connection, first = false, permissions) {
     if (!c || !live.current || busy.current) return;
     busy.current = true;
+    setSyncing(true);
+    if (permissions) message("Сохраняем разрешения…");
     try {
       const { items, custom, removed, approved, rights } = live.current;
       const remote = await sync(c, {
@@ -152,7 +157,7 @@ function Diary({ account, setAccount, notice }) {
         custom,
         removed,
         approved,
-        ...(account ? {} : { rights }),
+        ...(permissions ? { rights: permissions } : account ? {} : { rights }),
       });
       if (!mounted.current) return;
       if (first) {
@@ -173,11 +178,14 @@ function Diary({ account, setAccount, notice }) {
         )
       )
         save(change);
-      message("Синхронизировано");
+      setVerified(true);
+      message(permissions ? "Разрешения сохранены" : "Синхронизировано");
     } catch (e) {
+      setVerified(false);
       message("Нет синхронизации. " + e.message);
     } finally {
       busy.current = false;
+      setSyncing(false);
     }
   }
   useEffect(() => {
@@ -201,6 +209,10 @@ function Diary({ account, setAccount, notice }) {
   }, [db, connection]);
   const dark = (db?.theme || "light") !== "light";
   function back() {
+    if (page === "chatgpt") {
+      go("settings");
+      return true;
+    }
     if (root) return backTab();
     go(
       page === "portion" || page === "create" || page === "dish"
@@ -410,6 +422,7 @@ function Diary({ account, setAccount, notice }) {
     create: "Свой продукт",
     dish: "Своё блюдо",
     settings: "Настройки",
+    chatgpt: "ChatGPT",
   };
   const title =
     day === today
@@ -882,6 +895,46 @@ function Diary({ account, setAccount, notice }) {
                 )}
               </>
             )}
+            {page === "chatgpt" && account && (
+              <>
+                {txt("Доступ к дневнику", 20, fg, true)}
+                {txt(account.name, 16, accentText, true)}
+                {[
+                  ["read", "Чтение дневника", "Показывать ChatGPT записи, калории, КБЖУ и личные продукты."],
+                  ["write", "Добавление еды", "Принимать предложения ChatGPT и проверять их в дневнике."],
+                  ["auto", "Запись без подтверждения", "Сразу добавлять еду в дневник и учитывать её в итогах дня."],
+                ].map(([field, label, detail]) => {
+                  const disabled = syncing || !verified || (field === "auto" && !db.rights.write);
+                  return (
+                    <View key={field} style={[tile, row]}>
+                      <View style={[flex, { gap: 5 }]}>
+                        {txt(label, 16, fg, true)}
+                        {txt(detail, 14, muted, false, { lineHeight: 20 })}
+                      </View>
+                      <Switch
+                        accessibilityLabel={label}
+                        value={db.rights[field]}
+                        disabled={disabled}
+                        trackColor={{ false: colors.border, true: accent }}
+                        onValueChange={(value) => {
+                          const next = { ...live.current.rights, [field]: value };
+                          if (!next.write) next.auto = false;
+                          refresh(connection, false, next);
+                        }}
+                      />
+                    </View>
+                  );
+                })}
+                {txt(status, 15, verified ? muted : colors.error)}
+                {btn("Обновить", () => refresh(), false, syncing)}
+                {(db.rights.read || db.rights.write) && btn("Отключить доступ", () =>
+                  refresh(connection, false, { read: false, write: false, auto: false }), false, syncing)}
+                {txt("Как подключить", 20, fg, true, { marginTop: 10 })}
+                {txt("В ChatGPT добавьте MCP-сервер с OAuth и войдите в тот же аккаунт Sizy Food.", 15, muted)}
+                <Text selectable style={{ color: accentText, fontSize: 16 }}>https://food.sizylab.ru/mcp</Text>
+                {btn("Открыть ChatGPT", () => Linking.openURL("https://chatgpt.com/plugins"), true)}
+              </>
+            )}
             {page === "settings" && (
               <>
                 {txt("Аккаунт Sizy Food", 20, fg, true)}
@@ -890,6 +943,7 @@ function Diary({ account, setAccount, notice }) {
                     {txt(account.name, 17, fg, true)}
                     {txt(status || "Загрузка дневника…", 15, muted)}
                     {btn("Синхронизировать", () => refresh(), true)}
+                    {btn("ChatGPT", () => { go("chatgpt"); refresh(); })}
                     {btn("Выйти из аккаунта", signOut)}
                   </>
                 ) : connection ? txt("Отключите ключ устройства для входа в аккаунт.", 15, muted) : (
