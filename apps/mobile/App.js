@@ -17,7 +17,7 @@ import {
   BackHandler,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import diaryStorage from "./diaryStorage";
 import { randomUUID } from "expo-crypto";
 import Feather from "@expo/vector-icons/Feather";
 import { search, sum, valid, grams, quick } from "./foods";
@@ -135,24 +135,36 @@ function Diary({ account, setAccount, notice }) {
     [connection, link] = useState(account ? { account, url: "https://food.sizylab.ru" } : null);
   const live = useRef(null),
     busy = useRef(false);
-  function save(change) {
+  const [offlineReady, setOfflineReady] = useState(false);
+  const [storageError, setStorageError] = useState("");
+  useEffect(() => {
+    if (Platform.OS === "web" && "serviceWorker" in navigator)
+      navigator.serviceWorker.ready.then(() => {
+        if (mounted.current) setOfflineReady(true);
+      });
+  }, []);
+  function save(change, fromServer = false) {
     const next = { ...live.current, ...change };
     live.current = next;
     set(next);
+    if (connection && !fromServer)
+      message(Platform.OS === "web" && !navigator.onLine
+        ? "Офлайн · изменения на устройстве" : "Ожидание синхронизации");
     queue = queue
-      .then(() => AsyncStorage.setItem(key, JSON.stringify(next)))
-      .then(() => warn(""))
-      .catch(() => warn("Не удалось сохранить данные на устройстве"));
+      .then(() => diaryStorage.setItem(key, JSON.stringify(next)))
+      .then(() => setStorageError(""))
+      .catch(() => setStorageError("Не удалось сохранить данные на устройстве"));
   }
   useEffect(() => {
-    AsyncStorage.getItem(key)
+    mounted.current = true;
+    diaryStorage.getItem(key)
       .then((s) => {
         live.current = s ? JSON.parse(s) : initial;
         set(live.current);
       })
       .catch(() => warn("Не удалось открыть дневник"));
     if (account) {
-      AsyncStorage.getItem(guestKey).then(raw => {
+      diaryStorage.getItem(guestKey).then(raw => {
         const local = JSON.parse(raw);
         if (local && (Object.keys(local.items).length || Object.keys(local.custom).length))
           setGuest(local);
@@ -167,14 +179,21 @@ function Diary({ account, setAccount, notice }) {
     return () => { mounted.current = false; };
   }, []);
   const [syncing, setSyncing] = useState(false);
+  const [reauth, setReauth] = useState(false);
   const [verified, setVerified] = useState(false);
   async function refresh(c = connection, first = false, permissions) {
-    if (!c || !live.current || busy.current) return;
+    if (!mounted.current || !c || !live.current || busy.current) return;
+    if (Platform.OS === "web" && !navigator.onLine) {
+      setVerified(false);
+      message("Офлайн · изменения на устройстве");
+      return;
+    }
     busy.current = true;
     setSyncing(true);
     if (permissions) message("Сохраняем разрешения…");
     try {
-      const { items, custom, removed, approved, rights } = live.current;
+      const snapshot = live.current;
+      const { items, custom, removed, approved, rights } = snapshot;
       const remote = await sync(c, {
         items,
         custom,
@@ -188,6 +207,7 @@ function Diary({ account, setAccount, notice }) {
         link(c);
         secret("");
       }
+      const newer = snapshot !== live.current;
       const change = {};
       if (account) change.rights = remote.rights;
       for (const k of ["items", "custom", "removed", "approved"])
@@ -200,12 +220,18 @@ function Diary({ account, setAccount, notice }) {
           ),
         )
       )
-        save(change);
+        save(change, true);
+      setReauth(false);
       setVerified(true);
-      message(permissions ? "Разрешения сохранены" : "Синхронизировано");
+      if (newer) {
+        message("Ожидание синхронизации");
+        setTimeout(() => refresh(c), 0);
+      } else message(permissions ? "Разрешения сохранены" : "Синхронизировано");
     } catch (e) {
       setVerified(false);
-      message("Нет синхронизации. " + e.message);
+      if (e.reauth) setReauth(true);
+      message(Platform.OS === "web" && !navigator.onLine ?
+        "Офлайн · изменения на устройстве" : "Нет синхронизации. " + e.message);
     } finally {
       busy.current = false;
       setSyncing(false);
@@ -219,7 +245,15 @@ function Diary({ account, setAccount, notice }) {
     tick();
     const timer = setInterval(tick, 20000);
     const sub = AppState.addEventListener("change", tick);
+    if (Platform.OS === "web") {
+      window.addEventListener("online", tick);
+      window.addEventListener("offline", tick);
+    }
     return () => {
+      if (Platform.OS === "web") {
+        window.removeEventListener("online", tick);
+        window.removeEventListener("offline", tick);
+      }
       clearInterval(timer);
       sub.remove();
     };
@@ -503,6 +537,7 @@ function Diary({ account, setAccount, notice }) {
           </View>
           {!recipe && (page === "search" || page === "portion") &&
             txt("Запись на " + longDate(day), 15, muted)}
+          {storageError && txt(storageError, 15, colors.error)}
           {error && txt(error, 15, colors.error)}
           {account && root && txt(account.name + " · " + (status || "Синхронизация…"), 14, muted)}
           {account && guest && home && root && (
@@ -979,11 +1014,14 @@ function Diary({ account, setAccount, notice }) {
             {page === "settings" && (
               <>
                 {txt("Аккаунт Sizy Food", 20, fg, true)}
+                {offlineReady && txt("Дневник доступен офлайн", 15, muted)}
                 {account ? (
                   <>
                     {txt(account.name, 17, fg, true)}
                     {txt(status || "Загрузка дневника…", 15, muted)}
-                    {btn("Синхронизировать", () => refresh(), true)}
+                    {reauth
+                      ? btn("Войти заново", () => signIn(false), true, waiting)
+                      : btn("Синхронизировать", () => refresh(), true)}
                     {btn("ChatGPT", () => { go("chatgpt"); refresh(); })}
                     {btn("Выйти из аккаунта", signOut)}
                   </>
