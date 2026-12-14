@@ -46,23 +46,53 @@ const initial = {
   approved: {},
   rights: { read: false, write: false, auto: false },
 };
-const key = "food-1";
+import { login, logout, restore } from "./account";
+const guestKey = "food-1";
 let queue = Promise.resolve();
 export default function App() {
+  const [account, setAccount] = useState(undefined);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    restore().then(setAccount).catch(e => {
+      setNotice(e.message);
+      setAccount(null);
+    });
+  }, []);
+  if (account === undefined) return null;
   return (
     <SafeAreaProvider>
-      <Diary />
+      <Diary key={account?.sub || "guest"} {...{account, setAccount, notice}} />
     </SafeAreaProvider>
   );
 }
-function Diary() {
+function Diary({ account, setAccount, notice }) {
+  const key = account ? "food.user." + account.sub : guestKey;
+  const [guest, setGuest] = useState(null);
+  const [waiting, setWaiting] = useState(false);
+  const mounted = useRef(true);
+  async function signIn(register) {
+    setWaiting(true);
+    try {
+      await queue;
+      const session = await login(register);
+      if (session) setAccount(session);
+    } catch (e) { warn(e.message); }
+    finally { setWaiting(false); }
+  }
+  async function signOut() {
+    try {
+      await queue;
+      await logout(account);
+      setAccount(null);
+    } catch (e) { warn(e.message); }
+  }
   const { page, tab, root, scene, go, switchTab, backTab, reduced } =
     useNavigation();
   const library = tab === "mine";
   const [showDishes, setDishes] = useState(false);
   const [deleted, undo] = useState(null);
   const [db, set] = useState(null),
-    [error, warn] = useState(""),
+    [error, warn] = useState(notice),
     [day, date] = useState(dateKey(new Date())),
     [today, now] = useState(day);
   const [q, query] = useState(""),
@@ -76,7 +106,7 @@ function Diary() {
   const [url, address] = useState(""),
     [token, secret] = useState(""),
     [status, message] = useState(""),
-    [connection, link] = useState(null);
+    [connection, link] = useState(account ? { account, url: "https://food.sizylab.ru" } : null);
   const live = useRef(null),
     busy = useRef(false);
   function save(change) {
@@ -95,13 +125,20 @@ function Diary() {
         set(live.current);
       })
       .catch(() => warn("Не удалось открыть дневник"));
-    if (Platform.OS !== "web")
+    if (account) {
+      AsyncStorage.getItem(guestKey).then(raw => {
+        const local = JSON.parse(raw);
+        if (local && (Object.keys(local.items).length || Object.keys(local.custom).length))
+          setGuest(local);
+      }).catch(() => warn("Не удалось загрузить гостевой дневник"));
+    } else if (Platform.OS !== "web")
       connect()
         .then((c) => {
           link(c);
           address(c?.url || "");
         })
         .catch(() => message("Ключ недоступен"));
+    return () => { mounted.current = false; };
   }, []);
   async function refresh(c = connection, first = false) {
     if (!c || !live.current || busy.current) return;
@@ -113,14 +150,16 @@ function Diary() {
         custom,
         removed,
         approved,
-        rights,
+        ...(account ? {} : { rights }),
       });
+      if (!mounted.current) return;
       if (first) {
         await connect(c);
         link(c);
         secret("");
       }
       const change = {};
+      if (account) change.rights = remote.rights;
       for (const k of ["items", "custom", "removed", "approved"])
         change[k] = { ...remote[k], ...live.current[k] };
       if (
@@ -403,9 +442,31 @@ function Diary() {
           <View style={[row, { minHeight: 44 }]}>
             {!root && icon("chevron-left", "Назад", back)}
             {txt(home ? "Sizy Food" : titles[page], 25, fg, true, flex)}
+            {root && !account && !connection && (
+              <Pressable disabled={waiting} onPress={() => go("settings")} style={{padding: 8}}>
+                {txt("Войти", 16, patina, true)}
+              </Pressable>
+            )}
             {root && icon("settings", "Настройки", () => go("settings"))}
           </View>
           {error && txt(error, 15, "#C87575")}
+          {account && root && txt(account.name + " · " + (status || "Синхронизация…"), 14, muted)}
+          {account && guest && home && root && (
+            <View style={{...tile, gap: 8}}>
+              {txt("Добавить гостевой дневник в аккаунт " + account.name + "?", 16, fg, true)}
+              {txt("Локальная копия останется на устройстве.", 14, muted)}
+              <View style={row}>
+                <View style={flex}>{btn("Добавить", () => {
+                  const merged = {};
+                  for (const k of ["items","custom","removed","approved"])
+                    merged[k] = {...guest[k], ...live.current[k]};
+                  save(merged);
+                  setGuest(null);
+                }, true)}</View>
+                <View style={flex}>{btn("Пропустить", () => setGuest(null))}</View>
+              </View>
+            </View>
+          )}
           <ScrollView
             key={page}
             keyboardShouldPersistTaps="handled"
@@ -819,6 +880,21 @@ function Diary() {
             )}
             {page === "settings" && (
               <>
+                {txt("Аккаунт Sizy Food", 20, fg, true)}
+                {account ? (
+                  <>
+                    {txt(account.name, 17, fg, true)}
+                    {txt(status || "Загрузка дневника…", 15, muted)}
+                    {btn("Синхронизировать", () => refresh(), true)}
+                    {btn("Выйти из аккаунта", signOut)}
+                  </>
+                ) : connection ? txt("Отключите ключ устройства для входа в аккаунт.", 15, muted) : (
+                  <>
+                    {txt("Сейчас дневник хранится на этом устройстве. После входа записи и рецепты будут доступны на других устройствах.", 15, muted)}
+                    {btn("Зарегистрироваться", () => signIn(true), true, waiting)}
+                    {btn("Войти в аккаунт", () => signIn(false), false, waiting)}
+                  </>
+                )}
                 {txt("Оформление", 20, fg, true)}
                 <View style={row}>
                   {["dark", "light"].map((theme, i) => (
@@ -854,11 +930,10 @@ function Diary() {
                     { lineHeight: 20 },
                   )}
                 </Pressable>
-                {txt("ChatGPT", 20, fg, true, { marginTop: 16 })}
-                {Platform.OS === "web" ? (
-                  txt("Подключение доступно на телефоне", 16, muted)
-                ) : (
+                {!account && Platform.OS !== "web" && (
                   <>
+                    {txt("ChatGPT · ключ устройства", 20, fg, true)}
+
                     {txt(
                       status ||
                         "Для синхронизации нужен личный сервер Sizy Food",
