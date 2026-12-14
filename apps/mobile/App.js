@@ -1,6 +1,8 @@
+import { palette } from "./theme";
 import React, { useEffect, useState, useRef } from "react";
 import {
   Animated,
+  Image,
   View,
   Linking,
   Text,
@@ -216,10 +218,8 @@ function Diary({ account, setAccount, notice }) {
     const sub = BackHandler.addEventListener("hardwareBackPress", back);
     return () => sub.remove();
   }, [page, recipe, tab, reduced]);
-  const [bg, card, fg, muted, accent, on] = dark
-    ? ["#141414", "#1e1e1e", "#f2f2ef", "#aaa9a4", "#e09a2d", "#141414"]
-    : ["#FFFEFC", "#F5F5F1", "#182822", "#606D68", "#FF9A42", "#30200F"];
-  const patina = dark ? "#74CBB6" : "#176D5C";
+  const colors = palette(dark);
+  const { bg, card, fg, muted, accent, on, accentText } = colors;
   const txt = (s, size = 16, color = fg, bold = false, style = {}) => (
     <Text
       style={{
@@ -371,7 +371,7 @@ function Diary({ account, setAccount, notice }) {
         ...tile,
         padding: 20,
         borderRadius: 22,
-        backgroundColor: dark ? "#1B2B28" : "#E3F3ED",
+        backgroundColor: colors.summaryBg,
         gap: 14,
       }}
     >
@@ -384,13 +384,13 @@ function Diary({ account, setAccount, notice }) {
             gap: 5,
           }}
         >
-          {txt(label, 16, patina, true)}
+          {txt(label, 16, accentText, true)}
           {txt(caption, 13, muted)}
         </View>
       )}
       <View style={[row, { alignItems: "baseline", gap: 8 }]}>
-        {txt(Math.round(values[0]), 48, patina, true, { letterSpacing: -1.8 })}
-        {txt("ккал", 18, patina)}
+        {txt(Math.round(values[0]), 48, accentText, true, { letterSpacing: -1.8 })}
+        {txt("ккал", 18, accentText)}
       </View>
       <View style={row}>
         {["Белки", "Жиры", "Углеводы"].map((label, i) => (
@@ -441,15 +441,22 @@ function Diary({ account, setAccount, notice }) {
         <Animated.View style={scene}>
           <View style={[row, { minHeight: 44 }]}>
             {!root && icon("chevron-left", "Назад", back)}
+            {home && (
+              <Image
+                accessible={false}
+                source={require("./assets/mark.png")}
+                style={{ width: 23, height: 29, resizeMode: "contain", marginRight: -4 }}
+              />
+            )}
             {txt(home ? "Sizy Food" : titles[page], 25, fg, true, flex)}
             {root && !account && !connection && (
               <Pressable disabled={waiting} onPress={() => go("settings")} style={{padding: 8}}>
-                {txt("Войти", 16, patina, true)}
+                {txt("Войти", 16, accentText, true)}
               </Pressable>
             )}
             {root && icon("settings", "Настройки", () => go("settings"))}
           </View>
-          {error && txt(error, 15, "#C87575")}
+          {error && txt(error, 15, colors.error)}
           {account && root && txt(account.name + " · " + (status || "Синхронизация…"), 14, muted)}
           {account && guest && home && root && (
             <View style={{...tile, gap: 8}}>
@@ -489,7 +496,6 @@ function Diary({ account, setAccount, notice }) {
                   card,
                   fg,
                   muted,
-                  patina,
                   accent,
                 }}
                 open={(d) => {
@@ -549,7 +555,7 @@ function Diary({ account, setAccount, notice }) {
                         </View>
                         <View style={{ ...row, gap: 10, flexWrap: "wrap" }}>
                           {txt(fmt(x.g) + " г", 14, muted)}
-                          {txt(details(sum([x])), 14, patina)}
+                          {txt(details(sum([x])), 14, accentText)}
                         </View>
                         {x.source &&
                           txt(
@@ -595,16 +601,14 @@ function Diary({ account, setAccount, notice }) {
                         alignItems: "center",
                         backgroundColor:
                           showDishes === (i === 1)
-                            ? dark
-                              ? "#26463D"
-                              : "#D7EEE6"
+                            ? colors.selected
                             : "transparent",
                       }}
                     >
                       {txt(
                         label,
                         16,
-                        showDishes === (i === 1) ? patina : muted,
+                        showDishes === (i === 1) ? accentText : muted,
                         true,
                       )}
                     </Pressable>
@@ -621,7 +625,7 @@ function Diary({ account, setAccount, notice }) {
                     <Feather
                       name={showDishes ? "book-open" : "package"}
                       size={32}
-                      color={patina}
+                      color={accentText}
                     />
                     {txt(
                       showDishes
@@ -653,7 +657,7 @@ function Diary({ account, setAccount, notice }) {
                       <Feather name="chevron-right" size={18} color={muted} />
                     </View>
                     {txt(Math.round(f.v[0]) + " ккал на 100 г", 14, muted)}
-                    {txt(details(f.v), 14, patina)}
+                    {txt(details(f.v), 14, accentText)}
                     {f.parts &&
                       txt(f.parts.map((p) => p.name).join(", "), 14, muted)}
                   </Pressable>
@@ -718,7 +722,7 @@ function Diary({ account, setAccount, notice }) {
                     {txt(
                       "Состав на " + fmt(food.mass) + " г",
                       15,
-                      patina,
+                      accentText,
                       true,
                     )}
                     {food.parts.map((part, i) => (
@@ -913,7 +917,7 @@ function Diary({ account, setAccount, notice }) {
                     Linking.openURL("https://world.openfoodfacts.org/data")
                   }
                 >
-                  {txt("Open Food Facts · Россия и СНГ", 16, patina, true)}
+                  {txt("Open Food Facts · Россия и СНГ", 16, accentText, true)}
                 </Pressable>
                 <Pressable
                   onPress={() =>
@@ -1001,7 +1005,7 @@ function Diary({ account, setAccount, notice }) {
         </Animated.View>
         {root && (
           <Dock
-            {...{ tab, reduced, dark, accent, on, muted, patina }}
+            {...{ tab, reduced, dark, accent, on, muted, accentText }}
             select={switchTab}
             actionLabel={
               library
