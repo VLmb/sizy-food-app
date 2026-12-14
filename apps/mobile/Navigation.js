@@ -54,7 +54,10 @@ export function useNavigation() {
   const previous = useRef(page);
   const root = isTab(page);
 
-  function go(next) {
+  const origin = useRef(null);
+  const screen = useWindowDimensions();
+  function go(next, anchor = null) {
+    origin.current = anchor;
     visibility.stopAnimation();
     if (isTab(next)) {
       history.current = [...history.current.filter((k) => k !== next), next];
@@ -74,8 +77,10 @@ export function useNavigation() {
     visibility.setValue(0);
     const animation = Animated.timing(visibility, {
       toValue: 1,
-      duration: switching ? 198 : 180,
-      easing: Easing.out(Easing.quad),
+      duration: origin.current ? 520 : switching ? 198 : 180,
+      easing: origin.current
+        ? Easing.bezier(0.16, 1, 0.3, 1)
+        : Easing.out(Easing.quad),
       useNativeDriver: native,
     });
     animation.start();
@@ -121,10 +126,27 @@ export function useNavigation() {
       },
     ],
   };
+  if (origin.current && !reduced && page === "search") {
+    const from = (value) =>
+      visibility.interpolate({
+        inputRange: [0, 1],
+        outputRange: [value, 0],
+      });
+    scene.transform = [
+      { translateX: from(origin.current.x - screen.width / 2) },
+      { translateY: from(origin.current.y - screen.height / 2) },
+      {
+        scale: visibility.interpolate({
+          inputRange: [0, 1],
+          outputRange: [48 / screen.width, 1],
+        }),
+      },
+    ];
+  }
   return { page, tab, root, scene, go, switchTab, backTab, reduced };
 }
 
-export function Touch({ children, reduced, style, ...props }) {
+export function Touch({ children, reduced, style, anchorRef, ...props }) {
   const size = useRef(new Animated.Value(1)).current;
   function press(value) {
     Animated.timing(size, {
@@ -134,7 +156,11 @@ export function Touch({ children, reduced, style, ...props }) {
     }).start();
   }
   return (
-    <Animated.View style={{ transform: [{ scale: size }] }}>
+    <Animated.View
+      ref={anchorRef}
+      collapsable={false}
+      style={{ transform: [{ scale: size }] }}
+    >
       <Pressable
         {...props}
         android_ripple={{ color: "#00000020" }}
@@ -261,6 +287,7 @@ export function Dock({
 }) {
   const colors = palette(dark);
   const { width, fontScale } = useWindowDimensions();
+  const plus = useRef(null);
   const [keyboard, visible] = useState(false);
   const [labels, measure] = useState({});
   useEffect(() => {
@@ -356,7 +383,13 @@ export function Dock({
         reduced={reduced}
         accessibilityRole="button"
         accessibilityLabel={actionLabel}
-        onPress={action}
+        anchorRef={plus}
+        onPress={() => {
+          if (reduced || !plus.current) return action(null);
+          plus.current.measureInWindow((x, y, w, h) =>
+            action({ x: x + w / 2, y: y + h / 2 }),
+          );
+        }}
         style={({ pressed }) => [
           styles.plus,
           { backgroundColor: accent, opacity: pressed ? 0.8 : 1 },

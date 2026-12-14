@@ -1,5 +1,5 @@
 import { palette } from "./theme";
-import React, { useEffect, useState, useRef } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 import {
   Animated,
   Switch,
@@ -23,6 +23,8 @@ import Feather from "@expo/vector-icons/Feather";
 import { search, sum, valid, grams, quick } from "./foods";
 import { Dock, Touch, useNavigation } from "./Navigation";
 import Calendar from "./Calendar";
+import { monthOffset } from "./analytics";
+import { DateSheet, longDate, useDateSwipe } from "./DiaryGestures";
 import { connect, sync } from "./sync";
 
 const dateKey = (d) =>
@@ -98,6 +100,27 @@ function Diary({ account, setAccount, notice }) {
     [error, warn] = useState(notice),
     [day, date] = useState(dateKey(new Date())),
     [today, now] = useState(day);
+  const [month, setMonth] = useState(day.slice(0, 7));
+  const [dateMenu, setDateMenu] = useState(null);
+  const diaryScroll = useRef(null);
+  useEffect(() => {
+    if (page !== "calendar") setMonth(day.slice(0, 7));
+  }, [day, page]);
+  const moveDate = useCallback((step) => {
+    if (page === "home") date(current => shift(current, step));
+    else setMonth(current => monthOffset(current, step));
+    diaryScroll.current?.scrollTo({ y: 0, animated: false });
+  }, [page]);
+  const swipe = useDateSwipe(
+    page === "home" || page === "calendar" ? moveDate : null,
+    reduced,
+  );
+  function startEntry(target, origin) {
+    date(target);
+    query("");
+    cooking(false);
+    go("search", origin);
+  }
   const [q, query] = useState(""),
     [food, select] = useState(null),
     [amount, weight] = useState("100"),
@@ -478,6 +501,8 @@ function Diary({ account, setAccount, notice }) {
             )}
             {root && icon("settings", "Настройки", () => go("settings"))}
           </View>
+          {!recipe && (page === "search" || page === "portion") &&
+            txt("Запись на " + longDate(day), 15, muted)}
           {error && txt(error, 15, colors.error)}
           {account && root && txt(account.name + " · " + (status || "Синхронизация…"), 14, muted)}
           {account && guest && home && root && (
@@ -496,7 +521,13 @@ function Diary({ account, setAccount, notice }) {
               </View>
             </View>
           )}
+          <Animated.View
+            {...swipe.handlers}
+            style={{ flex: 1, transform: [{ translateX: swipe.x }] }}
+          >
           <ScrollView
+            ref={diaryScroll}
+            style={Platform.OS === "web" && (home || page === "calendar") ? {touchAction: "pan-y pinch-zoom"} : undefined}
             key={page}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
@@ -509,7 +540,8 @@ function Diary({ account, setAccount, notice }) {
               <Calendar
                 {...{
                   items: recent,
-                  day,
+                  month,
+                  change: setMonth,
                   today,
                   txt,
                   icon,
@@ -1065,6 +1097,7 @@ function Diary({ account, setAccount, notice }) {
               </>
             )}
           </ScrollView>
+          </Animated.View>
         </Animated.View>
         {root && (
           <Dock
@@ -1077,13 +1110,23 @@ function Diary({ account, setAccount, notice }) {
                   : "Создать продукт"
                 : "Добавить еду"
             }
-            action={() => {
-              if (library) create(showDishes);
-              else {
-                query("");
-                cooking(false);
-                go("search");
-              }
+            action={(origin) => {
+              if (library) return create(showDishes);
+              const current = dateKey(new Date());
+              now(current);
+              if (day === current) startEntry(current, origin);
+              else setDateMenu({ day, today: current, origin });
+            }}
+          />
+        )}
+        {dateMenu && (
+          <DateSheet
+            {...dateMenu}
+            colors={colors}
+            reduced={reduced}
+            onClose={(target) => {
+              setDateMenu(null);
+              if (target) startEntry(target, dateMenu.origin);
             }}
           />
         )}

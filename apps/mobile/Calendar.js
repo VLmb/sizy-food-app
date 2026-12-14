@@ -1,5 +1,5 @@
 import { palette } from "./theme";
-import React, { useState } from "react";
+import React from "react";
 import { View, Pressable } from "react-native";
 import { monthSummary, monthOffset } from "./analytics";
 
@@ -10,7 +10,8 @@ const row = {
 };
 export default function Calendar({
   items,
-  day,
+  month,
+  change,
   today,
   open,
   txt,
@@ -23,7 +24,6 @@ export default function Calendar({
   accent,
 }) {
   const { heat } = palette(dark);
-  const [month, change] = useState(day.slice(0, 7));
   const { cells, avg, days, count, peak } = monthSummary(items, month);
   const caption = new Date(month + "-01T12:00:00")
     .toLocaleDateString("ru-RU", { month: "long", year: "numeric" })
