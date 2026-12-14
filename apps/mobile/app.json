@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Sizy Food",
+    "slug": "sizy-food",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "ios": { "bundleIdentifier": "app.sizy.food" },
+    "android": { "package": "app.sizy.food" },
+    "plugins": ["expo-secure-store"]
+  }
+}

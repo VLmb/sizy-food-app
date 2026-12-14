@@ -1,0 +1,13 @@
+{
+  "name": "sizy-food-app",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "install:mobile": "npm ci --prefix apps/mobile",
+    "start": "npm start --prefix apps/mobile",
+    "web": "npm run web --prefix apps/mobile",
+    "test": "node apps/mobile/foods.test.js"
+  }
+}
