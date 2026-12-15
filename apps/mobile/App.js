@@ -208,7 +208,7 @@ function Diary({ account, setAccount, notice }) {
         secret("");
       }
       const newer = snapshot !== live.current;
-      const change = {};
+      const change = { pendingCustom: remote.pendingCustom || {} };
       if (account) change.rights = remote.rights;
       for (const k of ["items", "custom", "removed", "approved"])
         change[k] = { ...remote[k], ...live.current[k] };
@@ -363,7 +363,17 @@ function Diary({ account, setAccount, notice }) {
   const pending = all.filter((x) => x.pending && !db.approved[x.id]);
   const entries = all.filter((x) => x.day === day && !pending.includes(x));
   const total = sum(entries);
-  const custom = Object.values(db.custom);
+  const custom = Object.values(db.custom).filter((f) => !db.removed[f.id]);
+  const proposals = Object.values(db.pendingCustom || {}).filter(
+    (f) => !db.removed[f.id] && !db.approved[f.id] && !db.custom[f.id],
+  );
+  function acceptFood(food) {
+    save({
+      approved: { ...db.approved, [food.id]: true },
+      custom: { ...db.custom, [food.id]: food },
+    });
+    setDishes(Boolean(food.parts));
+  }
   const recent = all.filter((x) => !pending.includes(x));
   const fast = quick(q, custom);
   const results = fast
@@ -670,6 +680,26 @@ function Diary({ account, setAccount, notice }) {
             )}
             {page === "mine" && (
               <>
+                {proposals.map((food) => (
+                  <View key={food.id} style={{ ...tile, gap: 10 }}>
+                    {txt(food.parts ? "Блюдо от ChatGPT" : "Продукт от ChatGPT", 14, accentText, true)}
+                    {txt(food.name, 18, fg, true)}
+                    {food.parts && txt(
+                      food.parts.map((p) => p.name + " " + fmt(p.g) + " г").join(", ") +
+                        ". Готовое блюдо " + fmt(food.mass) + " г",
+                      14, muted,
+                    )}
+                    {food.piece && txt("Одна штука " + fmt(food.piece) + " г", 14, muted)}
+                    {txt(Math.round(food.v[0]) + " ккал на 100 г", 15, fg)}
+                    {txt(details(food.v), 14, accentText)}
+                    <View style={row}>
+                      <View style={flex}>
+                        {btn("Сохранить", () => acceptFood(food), true)}
+                      </View>
+                      {btn("Отклонить", () => flag("removed", food))}
+                    </View>
+                  </View>
+                ))}
                 <View
                   style={{
                     ...row,
@@ -977,8 +1007,8 @@ function Diary({ account, setAccount, notice }) {
                 {txt(account.name, 16, accentText, true)}
                 {[
                   ["read", "Чтение дневника", "Показывать ChatGPT записи, калории, КБЖУ и личные продукты."],
-                  ["write", "Добавление еды", "Принимать предложения ChatGPT и проверять их в дневнике."],
-                  ["auto", "Запись без подтверждения", "Сразу добавлять еду в дневник и учитывать её в итогах дня."],
+                  ["write", "Добавление еды", "Проверять предложения ChatGPT в дневнике, а продукты и блюда в разделе «Мои»."],
+                  ["auto", "Запись без подтверждения", "Сразу сохранять продукты и блюда в «Мои», а съеденные порции в дневник."],
                 ].map(([field, label, detail]) => {
                   const disabled = syncing || !verified || (field === "auto" && !db.rights.write);
                   return (
