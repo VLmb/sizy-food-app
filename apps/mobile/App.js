@@ -27,6 +27,7 @@ import { barcode, lookup, search, sum, valid, grams, quick } from "./foods";
 import { Dock, Touch, useNavigation } from "./Navigation";
 import Calendar from "./Calendar";
 import { monthOffset } from "./analytics";
+import MealCard from "./MealCard";
 import { groupMeals, mealInfo } from "./meals";
 import { MealSheet, longDate, useDateSwipe } from "./DiaryGestures";
 import { connect, sync } from "./sync";
@@ -120,6 +121,7 @@ function Diary({ account, setAccount, notice }) {
     page === "home" || page === "calendar" ? moveDate : null,
     reduced,
   );
+  const [expanded, expand] = useState(null);
   const [selectedMeal, setMeal] = useState(null);
   const meal = library ? null : selectedMeal;
   function startEntry(target, origin, group) {
@@ -702,58 +704,21 @@ function Diary({ account, setAccount, notice }) {
                     </View>
                   </View>
                 ))}
-                {groups.map(group => (
-                  <View key={group.id} style={{gap:5}}>
-                    <View style={{...row,gap:8,marginTop:8}}>
-                      {group.id !== "unspecified" && <Feather name={group.icon} color={accentText} size={19}/>}
-                      {txt(group.name,19,fg,true,flex)}
-                      {txt(Math.round(sum(group.items)[0])+" ккал",15,muted)}
-                      {icon("plus","Добавить в " + group.name.toLowerCase(),()=>startEntry(day,null,group.id==="unspecified"?null:group.id))}
-                    </View>
-                    {group.items.map((x, i) => (
-                    <View
-                      key={x.id}
-                      style={{
-                        ...tile,
-                        ...row,
-                        borderTopLeftRadius: i ? 4 : 14,
-                        borderTopRightRadius: i ? 4 : 14,
-                        borderBottomLeftRadius:
-                          i === group.items.length - 1 ? 14 : 4,
-                        borderBottomRightRadius:
-                          i === group.items.length - 1 ? 14 : 4,
-                        paddingRight: 4,
-                      }}
-                    >
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={"Изменить " + x.name}
-                        onPress={() => { setEditing(x); go("edit"); }}
-                        style={{ flex: 1, gap: 7 }}
-                      >
-                        <View style={{ ...row, gap: 6 }}>
-                          {txt(x.name, 16, fg, true, flex)}
-                          {txt(Math.round(sum([x])[0]) + " ккал", 15, fg, true)}
-                        </View>
-                        <View style={{ ...row, gap: 10, flexWrap: "wrap" }}>
-                          {txt(fmt(x.g) + " г", 14, muted)}
-                          {txt(details(sum([x])), 14, accentText)}
-                        </View>
-                        {x.source &&
-                          txt(
-                            x.estimated ? "Оценка ChatGPT" : "ChatGPT",
-                            13,
-                            muted,
-                          )}
-                      </Pressable>
-                      {icon("x", "Удалить " + x.name, () => {
-                        flag("removed", x);
-                        undo(x);
-                      })}
-                    </View>
-                  ))}
-                </View>
-                ))}
+                {groups.map(group => {
+                  const open = expanded?.day === day
+                    ? expanded.id === group.id
+                    : group.id === "unspecified" && groups.length === 1;
+                  return (
+                    <MealCard
+                      key={group.id}
+                      {...{ group, open, colors, reduced, fmt, details }}
+                      onToggle={() => expand({ day, id: open ? null : group.id })}
+                      onAdd={() => startEntry(day, null, group.id === "unspecified" ? null : group.id)}
+                      onEdit={x => { setEditing(x); go("edit"); }}
+                      onRemove={x => { flag("removed", x); undo(x); }}
+                    />
+                  );
+                })}
                 {!entries.length && txt("Пока нет записей", 16, muted)}
                 {deleted?.day === day &&
                   btn("Вернуть " + deleted.name, () => {
