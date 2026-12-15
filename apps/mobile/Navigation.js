@@ -240,22 +240,30 @@ function Slot({
         onPress={() => select(key)}
         style={styles.tab}
       >
-        <View style={{ width: item, alignItems: "center" }}>
+        <Animated.View
+          style={{
+            width: item,
+            alignItems: "center",
+            transform: [
+              { translateX: shown.interpolate({ inputRange: [0, 1], outputRange: [0, 7] }) },
+            ],
+          }}
+        >
           <Feather name={icon} color={muted} size={22} />
           <Animated.View style={{ position: "absolute", opacity: shown }}>
             <Feather name={icon} color={highlight} size={22} />
           </Animated.View>
-        </View>
+        </Animated.View>
         <Animated.Text
           numberOfLines={1}
           maxFontSizeMultiplier={1.2}
           style={{
             flexShrink: 1,
             color: highlight,
-            fontSize: item < 42 ? 14 : 15,
-            fontWeight: "700",
+            fontSize: 14,
+            fontFamily: "Manrope700",
             opacity,
-            marginLeft: item < 42 ? -6 : -3,
+            marginLeft: -6,
             transform: [
               {
                 translateX: opacity.interpolate({
@@ -306,7 +314,7 @@ export function Dock({
   const count = tabs.length;
   const longest = Math.max(...labelWidths);
   const limit = Math.min(width, 540) - (width < 360 ? 16 : 28);
-  const item = Math.max(40, Math.min(48, (limit - 72 - longest) / count));
+  const item = Math.max(40, Math.min(74, (limit - 76 - longest) / count));
   const gap = Math.min(
     4,
     Math.max(0, (limit - 60 - longest - count * item - 6) / count),
@@ -343,7 +351,7 @@ export function Dock({
           <Text
             key={key}
             maxFontSizeMultiplier={1.2}
-            style={{ fontWeight: "700", fontSize: 15 }}
+            style={{ fontFamily: "Manrope700", fontSize: 15 }}
             onLayout={(e) => {
               const w = Math.ceil(e.nativeEvent.layout.width);
               if (w > 0)
@@ -372,7 +380,7 @@ export function Dock({
         {tabs.map((entry, i) => (
           <Slot
             key={entry[0]}
-            {...{ entry, item, select, reduced, muted, highlight: accentText }}
+            {...{ entry, item, select, reduced, muted, highlight: colors.fg }}
             x={x(i)}
             width={item + (i === active ? extra : 0)}
             active={i === active}
@@ -408,11 +416,11 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     flexDirection: "row",
     alignItems: "center",
-    height: 60,
+    height: 64,
     paddingHorizontal: 6,
-    borderRadius: 30,
+    borderRadius: 32,
     borderWidth: StyleSheet.hairlineWidth,
-    shadowColor: "#392410",
+    shadowColor: "#202722",
     shadowOffset: { width: 0, height: 5 },
     shadowRadius: 14,
     elevation: 7,

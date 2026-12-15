@@ -1,5 +1,8 @@
-import { palette } from "./theme";
-import React, { useCallback, useEffect, useState, useRef } from "react";
+import { useFonts } from "expo-font";
+import DatePager from "./DatePager";
+import Summary, { defaultGoals } from "./Summary";
+import { fonts, palette } from "./theme";
+import React, { useEffect, useState, useRef } from "react";
 import {
   Animated,
   Switch,
@@ -30,7 +33,7 @@ import Calendar from "./Calendar";
 import { monthOffset } from "./analytics";
 import MealCard from "./MealCard";
 import { groupMeals, mealInfo } from "./meals";
-import { MealSheet, longDate, useDateSwipe } from "./DiaryGestures";
+import { MealSheet, longDate } from "./DiaryGestures";
 import { connect, sync } from "./sync";
 
 const dateKey = (d) =>
@@ -61,6 +64,7 @@ import { login, logout, restore } from "./account";
 const guestKey = "food-1";
 let queue = Promise.resolve();
 export default function App() {
+  const [loaded, fontError] = useFonts(fonts);
   const [account, setAccount] = useState(undefined);
   const [notice, setNotice] = useState("");
   useEffect(() => {
@@ -69,7 +73,7 @@ export default function App() {
       setAccount(null);
     });
   }, []);
-  if (account === undefined) return null;
+  if (account === undefined || (!loaded && !fontError)) return null;
   return (
     <SafeAreaProvider>
       <Diary key={account?.sub || "guest"} {...{account, setAccount, notice}} />
@@ -113,15 +117,7 @@ function Diary({ account, setAccount, notice }) {
   useEffect(() => {
     if (page !== "calendar") setMonth(day.slice(0, 7));
   }, [day, page]);
-  const moveDate = useCallback((step) => {
-    if (page === "home") date(current => shift(current, step));
-    else setMonth(current => monthOffset(current, step));
-    diaryScroll.current?.scrollTo({ y: 0, animated: false });
-  }, [page]);
-  const swipe = useDateSwipe(
-    page === "home" || page === "calendar" ? moveDate : null,
-    reduced,
-  );
+  const [goalFields, editGoals] = useState([]);
   const [expanded, expand] = useState(null);
   const [selectedMeal, setMeal] = useState(null);
   const meal = library ? null : selectedMeal;
@@ -289,7 +285,7 @@ function Diary({ account, setAccount, notice }) {
       return true;
     }
     if (page === "create" && recipe) edit(recipeDraft.current);
-    if (page === "chatgpt") {
+    if (page === "chatgpt" || page === "goals") {
       go("settings");
       return true;
     }
@@ -322,7 +318,7 @@ function Diary({ account, setAccount, notice }) {
       style={{
         fontSize: size,
         color,
-        fontWeight: bold ? "700" : "400",
+        fontFamily: bold ? "Manrope700" : "Manrope500",
         fontVariant: ["tabular-nums"],
         ...style,
       }}
@@ -330,7 +326,7 @@ function Diary({ account, setAccount, notice }) {
       {s}
     </Text>
   );
-  const tile = { padding: 15, borderRadius: 14, backgroundColor: card };
+  const tile = { padding: 15, borderRadius: 17, backgroundColor: card };
   const btn = (label, fn, primary = false, disabled = false) => (
     <Touch
       reduced={reduced}
@@ -340,10 +336,10 @@ function Diary({ account, setAccount, notice }) {
         ...tile,
         alignItems: "center",
         opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
-        backgroundColor: primary ? accent : card,
+        backgroundColor: primary ? colors.accentText : card,
       })}
     >
-      {txt(label, 17, primary ? on : fg, true)}
+      {txt(label, 17, primary ? bg : fg, true)}
     </Touch>
   );
   const icon = (name, label, fn) => (
@@ -372,6 +368,7 @@ function Diary({ account, setAccount, notice }) {
         ...tile,
         color: fg,
         fontSize: 17,
+        fontFamily: "Manrope500",
         minHeight: 52,
         ...(Platform.OS === "web" ? { outlineStyle: "none" } : {}),
       }}
@@ -384,8 +381,7 @@ function Diary({ account, setAccount, notice }) {
     .filter((x) => !db.removed[x.id])
     .sort((a, b) => b.time - a.time);
   const pending = all.filter((x) => x.pending && !db.approved[x.id]);
-  const entries = all.filter((x) => x.day === day && !pending.includes(x));
-  const total = sum(entries);
+  const goals = db.goals || defaultGoals;
   const custom = Object.values(db.custom).filter((f) => !db.removed[f.id]);
   const proposals = Object.values(db.pendingCustom || {}).filter(
     (f) => !db.removed[f.id] && !db.approved[f.id] && !db.custom[f.id],
@@ -411,8 +407,7 @@ function Diary({ account, setAccount, notice }) {
               .map((x) => [x.name, x]),
           ).values(),
         ];
-  const groups = groupMeals(entries);
-  const active = groups.find(group => group.id === meal);
+  const active = meal && page === "search" ? groupMeals(recent.filter(x => x.day === day)).find(g => g.id === meal) : null;
   function add(f, g, group = meal) {
     const x = {
       id: randomUUID(),
@@ -515,41 +510,7 @@ function Diary({ account, setAccount, notice }) {
     </View>
   );
   const summary = (values, label, caption) => (
-    <View
-      style={{
-        ...tile,
-        padding: 20,
-        borderRadius: 22,
-        backgroundColor: colors.summaryBg,
-        gap: 14,
-      }}
-    >
-      {label && (
-        <View
-          style={{
-            ...row,
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 5,
-          }}
-        >
-          {txt(label, 16, accentText, true)}
-          {txt(caption, 13, muted)}
-        </View>
-      )}
-      <View style={[row, { alignItems: "baseline", gap: 8 }]}>
-        {txt(Math.round(values[0]), 48, accentText, true, { letterSpacing: -1.8 })}
-        {txt("ккал", 18, accentText)}
-      </View>
-      <View style={row}>
-        {["Белки", "Жиры", "Углеводы"].map((label, i) => (
-          <View key={label} style={{ flex: 1, gap: 4 }}>
-            {txt(label, 14, muted)}
-            {txt(fmt(values[i + 1]) + " г", 19, fg, true)}
-          </View>
-        ))}
-      </View>
-    </View>
+    <Summary {...{ values, goals, colors, txt, fmt, label, caption }} />
   );
   const titles = {
     calendar: "Календарь",
@@ -561,18 +522,9 @@ function Diary({ account, setAccount, notice }) {
     create: "Свой продукт",
     dish: "Своё блюдо",
     settings: "Настройки",
+    goals: "Цели на день",
     chatgpt: "ChatGPT",
   };
-  const title =
-    day === today
-      ? "Сегодня"
-      : day === shift(today, -1)
-        ? "Вчера"
-        : new Date(day + "T12:00:00").toLocaleDateString("ru-RU", {
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          });
   const home = page === "home";
   return (
     <SafeAreaView
@@ -604,7 +556,7 @@ function Diary({ account, setAccount, notice }) {
                 style={{ width: 23, height: 29, resizeMode: "contain", marginRight: -4 }}
               />
             )}
-            {txt(home ? "Sizy Food" : titles[page], 25, fg, true, flex)}
+            {txt(home ? "Sizy Food" : titles[page], 23, fg, true, {flex:1,fontFamily:"Manrope800",letterSpacing:-.9})}
             {page === "search" && meal && !recipe && (
               <Pressable onPress={()=>go("home")} accessibilityRole="button" hitSlop={8}>
                 {txt("Готово",16,accentText,true)}
@@ -639,13 +591,189 @@ function Diary({ account, setAccount, notice }) {
               </View>
             </View>
           )}
-          <Animated.View
-            {...swipe.handlers}
-            style={{ flex: 1, transform: [{ translateX: swipe.x }] }}
-          >
+          {home || page === "calendar" ? (
+            <DatePager
+              key={page}
+              value={home ? day : month}
+              offset={home ? shift : monthOffset}
+              change={home ? date : setMonth}
+              reduced={reduced}
+            >
+              {(key, turn) => {
+                if (!home)
+                  return (
+                    <Calendar
+                      {...{
+                        items: recent,
+                        month: key,
+                        change: setMonth,
+                        turn,
+                        today,
+                        txt,
+                        icon,
+                        summary,
+                        dark,
+                        card,
+                        fg,
+                        muted,
+                        accentText,
+                      }}
+                      open={(d) => {
+                        date(d);
+                        switchTab("home");
+                      }}
+                    />
+                  );
+                const day = key;
+                const entries = recent.filter((x) => x.day === day);
+                const groups = groupMeals(entries);
+                const title =
+                  day === today
+                    ? "Сегодня"
+                    : day === shift(today, -1)
+                      ? "Вчера"
+                      : day === shift(today, 1)
+                        ? "Завтра"
+                        : "";
+                const caption = new Date(day + "T12:00:00").toLocaleDateString(
+                  "ru-RU",
+                  {
+                    day: "numeric",
+                    month: "long",
+                    ...(day.slice(0, 4) !== today.slice(0, 4)
+                      ? { year: "numeric" }
+                      : {}),
+                  },
+                );
+                return (
+                  <>
+                    <View
+                      style={[
+                        row,
+                        { justifyContent: "space-between", marginBottom: 4 },
+                      ]}
+                    >
+                      {[-1, 0, 1].map((step) =>
+                        step === 0 ? (
+                          <Pressable
+                            key={step}
+                            onPress={() => date(today)}
+                            style={{
+                              ...row,
+                              flex: 1,
+                              gap: 7,
+                              justifyContent: "center",
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            {!!title && txt(title, 17, fg, true)}
+                            {txt(
+                              caption,
+                              title ? 14 : 17,
+                              title ? muted : fg,
+                              !title,
+                            )}
+                          </Pressable>
+                        ) : (
+                          <Pressable
+                            key={step}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              step < 0 ? "Предыдущий день" : "Следующий день"
+                            }
+                            onPress={() => turn(step)}
+                            hitSlop={4}
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: 18,
+                              backgroundColor: card,
+                              justifyContent: "center",
+                              alignItems: "center",
+                            }}
+                          >
+                            <Feather
+                              name={step < 0 ? "chevron-left" : "chevron-right"}
+                              size={19}
+                              color={fg}
+                            />
+                          </Pressable>
+                        ),
+                      )}
+                    </View>
+                    {summary(sum(entries))}
+                    {Object.values(db.conflicts || {}).map((x) =>
+                      review(x, true),
+                    )}
+                    {Object.values(db.corrections || {}).map((x) =>
+                      review(x, false),
+                    )}
+                    {pending.map((x) => (
+                      <View key={x.id} style={{ ...tile, gap: 10 }}>
+                        {txt(
+                          "ChatGPT · " + mealInfo(x.meal).name + " · " + x.day,
+                          14,
+                          muted,
+                        )}
+                        {txt(x.name + "   " + fmt(x.g) + " г", 17, fg, true)}
+                        {power(sum([x]))}
+                        <View style={row}>
+                          <View style={flex}>
+                            {btn("Записать", () => flag("approved", x), true)}
+                          </View>
+                          {btn("Отклонить", () => flag("removed", x))}
+                        </View>
+                      </View>
+                    ))}
+                    {txt("Приёмы пищи", 19, fg, true, {
+                      marginTop: 10,
+                      marginBottom: 2,
+                      letterSpacing: -0.5,
+                      fontFamily: "Manrope800",
+                    })}
+                    {groups.map((group) => {
+                      const open =
+                        expanded?.day === day
+                          ? expanded.id === group.id
+                          : group.id === "unspecified" && groups.length === 1;
+                      return (
+                        <MealCard
+                          key={group.id}
+                          {...{ group, open, colors, reduced, fmt, details }}
+                          onToggle={() =>
+                            expand({ day, id: open ? null : group.id })
+                          }
+                          onAdd={() =>
+                            startEntry(
+                              day,
+                              null,
+                              group.id === "unspecified" ? null : group.id,
+                            )
+                          }
+                          onEdit={(x) => {
+                            setEditing(x);
+                            go("edit");
+                          }}
+                          onRemove={(x) => {
+                            flag("removed", x);
+                            undo(x);
+                          }}
+                        />
+                      );
+                    })}
+                    {!entries.length && txt("Пока нет записей", 16, muted)}
+                    {deleted?.day === day &&
+                      btn("Вернуть " + deleted.name, () => {
+                        add(deleted, deleted.g, deleted.meal || null);
+                        undo(null);
+                      })}
+                  </>
+                );
+              }}
+            </DatePager>
+          ) : (
           <ScrollView
             ref={diaryScroll}
-            style={Platform.OS === "web" && (home || page === "calendar") ? {touchAction: "pan-y pinch-zoom"} : undefined}
             key={page}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
@@ -654,80 +782,6 @@ function Diary({ account, setAccount, notice }) {
             }}
             showsVerticalScrollIndicator={false}
           >
-            {page === "calendar" && (
-              <Calendar
-                {...{
-                  items: recent,
-                  month,
-                  change: setMonth,
-                  today,
-                  txt,
-                  icon,
-                  summary,
-                  dark,
-                  card,
-                  fg,
-                  muted,
-                  accent,
-                }}
-                open={(d) => {
-                  date(d);
-                  switchTab("home");
-                }}
-              />
-            )}
-            {home && (
-              <>
-                <View style={[row, { justifyContent: "space-between" }]}>
-                  {icon("chevron-left", "Предыдущий день", () =>
-                    date(shift(day, -1)),
-                  )}
-                  <Pressable onPress={() => date(today)}>
-                    {txt(title, 18, fg, true)}
-                  </Pressable>
-                  {icon("chevron-right", "Следующий день", () =>
-                    date(shift(day, 1)),
-                  )}
-                </View>
-                {summary(total)}
-                {Object.values(db.conflicts || {}).map(x => review(x, true))}
-                {Object.values(db.corrections || {}).map(x => review(x, false))}
-                {pending.map((x) => (
-                  <View key={x.id} style={{ ...tile, gap: 10 }}>
-                    {txt("ChatGPT · " + mealInfo(x.meal).name + " · " + x.day, 14, muted)}
-                    {txt(x.name + "   " + fmt(x.g) + " г", 17, fg, true)}
-                    {power(sum([x]))}
-                    <View style={row}>
-                      <View style={flex}>
-                        {btn("Записать", () => flag("approved", x), true)}
-                      </View>
-                      {btn("Отклонить", () => flag("removed", x))}
-                    </View>
-                  </View>
-                ))}
-                {groups.map(group => {
-                  const open = expanded?.day === day
-                    ? expanded.id === group.id
-                    : group.id === "unspecified" && groups.length === 1;
-                  return (
-                    <MealCard
-                      key={group.id}
-                      {...{ group, open, colors, reduced, fmt, details }}
-                      onToggle={() => expand({ day, id: open ? null : group.id })}
-                      onAdd={() => startEntry(day, null, group.id === "unspecified" ? null : group.id)}
-                      onEdit={x => { setEditing(x); go("edit"); }}
-                      onRemove={x => { flag("removed", x); undo(x); }}
-                    />
-                  );
-                })}
-                {!entries.length && txt("Пока нет записей", 16, muted)}
-                {deleted?.day === day &&
-                  btn("Вернуть " + deleted.name, () => {
-                    add(deleted, deleted.g, deleted.meal || null);
-                    undo(null);
-                  })}
-              </>
-            )}
             {page === "mine" && (
               <>
                 {proposals.map((food) => (
@@ -1141,6 +1195,45 @@ function Diary({ account, setAccount, notice }) {
                 {btn("Открыть ChatGPT", () => Linking.openURL("https://chatgpt.com/plugins"), true)}
               </>
             )}
+            {page === "goals" && (
+              <>
+                {["Ккал", "Белки, г", "Жиры, г", "Углеводы, г"].map(
+                  (label, i) => (
+                    <View key={label} style={{ gap: 6 }}>
+                      {txt(label, 15, muted)}
+                      {input(
+                        label,
+                        goalFields[i],
+                        (v) =>
+                          editGoals(
+                            goalFields.map((x, j) => (j === i ? v : x)),
+                          ),
+                        true,
+                      )}
+                    </View>
+                  ),
+                )}
+                {btn(
+                  "Сохранить",
+                  () => {
+                    save({ goals: goalFields.map(num) });
+                    go("settings");
+                  },
+                  true,
+                  !goalFields.every(
+                    (v, i) =>
+                      Number.isInteger(num(v)) &&
+                      num(v) > 0 &&
+                      num(v) < (i ? 1000 : 10000),
+                  ),
+                )}
+                {txt(
+                  "Укажите целые положительные значения. Цели для индикаторов сохраняются на этом устройстве.",
+                  14,
+                  muted,
+                )}
+              </>
+            )}
             {page === "settings" && (
               <>
                 {txt("Аккаунт Sizy Food", 20, fg, true)}
@@ -1162,6 +1255,10 @@ function Diary({ account, setAccount, notice }) {
                     {btn("Войти в аккаунт", () => signIn(false), false, waiting)}
                   </>
                 )}
+                {btn("Цели на день", () => {
+                  editGoals(goals.map(String));
+                  go("goals");
+                })}
                 {txt("Оформление", 20, fg, true)}
                 <View style={row}>
                   {["dark", "light"].map((theme, i) => (
@@ -1265,7 +1362,7 @@ function Diary({ account, setAccount, notice }) {
               </>
             )}
           </ScrollView>
-          </Animated.View>
+          )}
         </Animated.View>
         {root && (
           <Dock

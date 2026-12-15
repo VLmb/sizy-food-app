@@ -63,16 +63,16 @@ const assert = require("node:assert/strict");
     await log("100 г молоко");
     await text("Готово").tap();
     await label("Изменить Молоко 2,5%").waitFor();
-    await tap("Предыдущий день");
+    await p.getByRole("button", { name: "Предыдущий день" }).tap();
     await tap("Добавить еду");
     await tap("Ужин");
     await log("100 г банана");
     await text("Готово").tap();
     await text("Вчера").waitFor();
     await text("Ужин").waitFor();
-    await tap("Следующий день");
+    await p.getByRole("button", { name: "Следующий день" }).tap();
     await text("Перекус").waitFor();
-    assert.equal(await text("Ужин").count(), 0);
+    assert.equal(await p.getByTestId("date-current").getByText("Ужин").count(), 0);
     console.log(
       "PASS multi-food breakfast, meal edit, add to group, past date",
     );

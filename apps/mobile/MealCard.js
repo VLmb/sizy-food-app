@@ -6,7 +6,7 @@ import { sum } from "./foods";
 const products = new Intl.PluralRules("ru");
 const words = { one: "продукт", few: "продукта", many: "продуктов" };
 const row = { flexDirection: "row", alignItems: "center" };
-const numbers = { fontVariant: ["tabular-nums"] };
+const numbers = { fontFamily: "Manrope500", fontVariant: ["tabular-nums"] };
 const pressedStyle = ({ pressed }) => ({ opacity: pressed ? 0.62 : 1 });
 
 function Contents({ reduced, children }) {
@@ -80,67 +80,75 @@ export default function MealCard({
         onPress={onToggle}
         style={(state) => ({
           ...pressedStyle(state),
-          paddingVertical: 16,
-          gap: 12,
+          ...row,
+          gap: 11,
+          minHeight: 80,
+          paddingVertical: 14,
         })}
       >
-        <View style={{ ...row, gap: 11 }}>
-          <View
-            style={{
-              ...row,
-              justifyContent: "center",
-              width: 40,
-              height: 40,
-              borderRadius: 14,
-              backgroundColor: selected,
-            }}
-          >
-            <Feather
-              name={id === "unspecified" ? "list" : group.icon}
-              size={21}
-              color={accentText}
-            />
-          </View>
-          <View style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: fg, fontSize: 18, fontWeight: "700" }}>
-              {name}
-            </Text>
-            <Text style={{ color: muted, fontSize: 14 }}>{count}</Text>
-          </View>
-          <Text
-            style={{ ...numbers, color: fg, fontSize: 17, fontWeight: "600" }}
-          >
-            {Math.round(total[0])}{" "}
-            <Text style={{ fontSize: 14, fontWeight: "400", color: muted }}>
-              ккал
-            </Text>
-          </Text>
-          <Feather
-            name={open ? "chevron-up" : "chevron-down"}
-            size={19}
-            color={muted}
-          />
-        </View>
         <View
           style={{
             ...row,
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 4,
+            justifyContent: "center",
+            width: 43,
+            height: 43,
+            borderRadius: 15,
+            backgroundColor: selected,
           }}
         >
-          {["Б", "Ж", "У"].map((label, i) => (
-            <Text
-              key={label}
-              style={{ ...numbers, fontSize: 14, color: muted }}
-            >
-              {label}{" "}
-              <Text style={{ color: fg, fontWeight: "500" }}>
-                {fmt(total[i + 1])} г
-              </Text>
-            </Text>
-          ))}
+          <Feather
+            name={id === "unspecified" ? "list" : group.icon}
+            size={22}
+            color={accentText}
+          />
         </View>
+        <View style={{ flex: 1, gap: 5 }}>
+          <Text
+            style={{
+              color: fg,
+              fontSize: 16,
+              fontFamily: "Manrope700",
+              letterSpacing: -0.25,
+            }}
+          >
+            {name}
+          </Text>
+          <View style={{ ...row, flexWrap: "wrap", columnGap: 10 }}>
+            {["Б", "Ж", "У"].map((label, i) => (
+              <Text
+                key={label}
+                style={{ ...numbers, fontSize: 12, color: muted }}
+              >
+                {label}{" "}
+                <Text style={{ fontFamily: "Manrope600", color: fg }}>
+                  {fmt(total[i + 1])}
+                </Text>
+              </Text>
+            ))}
+          </View>
+        </View>
+        <View style={{ alignItems: "flex-end" }}>
+          <Text
+            style={{
+              ...numbers,
+              color: fg,
+              fontSize: 16,
+              fontFamily: "Manrope700",
+            }}
+          >
+            {Math.round(total[0])}
+          </Text>
+          <Text
+            style={{ fontSize: 12, color: muted, fontFamily: "Manrope500" }}
+          >
+            ккал
+          </Text>
+        </View>
+        <Feather
+          name={open ? "chevron-up" : "chevron-down"}
+          size={17}
+          color={muted}
+        />
       </Pressable>
       {open && (
         <Contents reduced={reduced}>
@@ -164,7 +172,7 @@ export default function MealCard({
                       style={{
                         flex: 1,
                         color: fg,
-                        fontWeight: "600",
+                        fontFamily: "Manrope600",
                         fontSize: 16,
                       }}
                     >
@@ -220,7 +228,11 @@ export default function MealCard({
           >
             <Feather name="plus" size={19} color={accentText} />
             <Text
-              style={{ fontSize: 16, fontWeight: "600", color: accentText }}
+              style={{
+                fontSize: 16,
+                fontFamily: "Manrope600",
+                color: accentText,
+              }}
             >
               Добавить продукт
             </Text>
