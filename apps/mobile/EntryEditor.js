@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { View } from "react-native";
+import { meals } from "./meals";
+import { Pressable, View } from "react-native";
 import { sum, grams, valid } from "./foods";
 import { longDate } from "./DiaryGestures";
 import { version } from "./entryEdits";
@@ -8,10 +9,17 @@ export default function EntryEditor({ entry, current, onSave, controls }) {
   const { txt, row, icon, input, btn, power, num, shift, muted, error } =
     controls;
   const [name, rename] = useState(entry.name);
+  const [meal, select] = useState(entry.meal || "unspecified");
   const [day, date] = useState(entry.day);
   const [amount, weigh] = useState(String(entry.g));
   const [values, edit] = useState(entry.v.map(String));
-  const draft = { day, name: name.trim(), g: num(amount), v: values.map(num) };
+  const draft = {
+    meal,
+    day,
+    name: name.trim(),
+    g: num(amount),
+    v: values.map(num),
+  };
   const changed = !current || version(current) !== version(entry);
   const ok = valid(draft) && grams(draft.g);
   return (
@@ -21,6 +29,29 @@ export default function EntryEditor({ entry, current, onSave, controls }) {
         {icon("chevron-left", "На день раньше", () => date(shift(day, -1)))}
         {txt(longDate(day), 17, undefined, true)}
         {icon("chevron-right", "На день позже", () => date(shift(day, 1)))}
+      </View>
+      <View style={{ ...row, flexWrap: "wrap", gap: 6 }}>
+        {meals.map((m) => (
+          <Pressable
+            key={m.id}
+            accessibilityRole="button"
+            accessibilityState={{ selected: meal === m.id }}
+            onPress={() => select(m.id)}
+            style={{
+              padding: 11,
+              borderRadius: 14,
+              backgroundColor:
+                meal === m.id ? controls.colors.selected : controls.colors.card,
+            }}
+          >
+            {txt(
+              m.name,
+              15,
+              meal === m.id ? controls.colors.accentText : muted,
+              meal === m.id,
+            )}
+          </Pressable>
+        ))}
       </View>
       {txt("Масса, г", 15, muted)}
       {input("Масса, г", amount, weigh, true, {

@@ -5,6 +5,7 @@ function revise(original, draft, revision) {
   const { day, name, g, v } = draft;
   return {
     ...original,
+    meal: draft.meal ?? original.meal,
     day,
     name,
     g,
