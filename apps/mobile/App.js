@@ -64,7 +64,7 @@ import { login, logout, restore } from "./account";
 const guestKey = "food-1";
 let queue = Promise.resolve();
 export default function App() {
-  const [loaded, fontError] = useFonts(fonts);
+  useFonts(fonts);
   const [account, setAccount] = useState(undefined);
   const [notice, setNotice] = useState("");
   useEffect(() => {
@@ -73,7 +73,15 @@ export default function App() {
       setAccount(null);
     });
   }, []);
-  if (account === undefined || (!loaded && !fontError)) return null;
+  if (account === undefined) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: palette(false).bg }}>
+        <Text accessibilityRole="progressbar" style={{ color: palette(false).muted }}>
+          Загружаем дневник…
+        </Text>
+      </View>
+    );
+  }
   return (
     <SafeAreaProvider>
       <Diary key={account?.sub || "guest"} {...{account, setAccount, notice}} />

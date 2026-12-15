@@ -1,3 +1,5 @@
+import { FontDisplay } from "expo-font";
+
 const light = {
   bg: "#F6F6F3",
   card: "#FFFFFF",
@@ -34,8 +36,8 @@ const dark = {
 };
 export const palette = (isDark) => (isDark ? dark : light);
 export const fonts = {
-  Manrope500: require("./assets/fonts/Manrope500.ttf"),
-  Manrope600: require("./assets/fonts/Manrope600.ttf"),
-  Manrope700: require("./assets/fonts/Manrope700.ttf"),
-  Manrope800: require("./assets/fonts/Manrope800.ttf"),
+  Manrope500: { uri: require("./assets/fonts/Manrope500.ttf"), display: FontDisplay.SWAP },
+  Manrope600: { uri: require("./assets/fonts/Manrope600.ttf"), display: FontDisplay.SWAP },
+  Manrope700: { uri: require("./assets/fonts/Manrope700.ttf"), display: FontDisplay.SWAP },
+  Manrope800: { uri: require("./assets/fonts/Manrope800.ttf"), display: FontDisplay.SWAP },
 };
