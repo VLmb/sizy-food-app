@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -22,47 +22,6 @@ export const longDate = (key) =>
     month: "long",
     year: "numeric",
   });
-
-// Claim deliberate horizontal drags before a calendar cell handles the touch.
-// Vertical drags stay with ScrollView, including on long diary days.
-export function useDateSwipe(move, reduced) {
-  const x = useRef(new Animated.Value(0)).current;
-  const enabled = !!move;
-  useEffect(() => {
-    if (!enabled || reduced) x.setValue(0);
-  }, [enabled, reduced, x]);
-  const responder = useMemo(() => {
-    const settle = () =>
-      Animated.spring(x, {
-        toValue: 0,
-        stiffness: 320,
-        damping: 32,
-        overshootClamping: true,
-        useNativeDriver: native,
-      }).start();
-    return PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_, g) =>
-        g.numberActiveTouches === 1 &&
-        Math.abs(g.dx) > 12 &&
-        Math.abs(g.dx) > 1.6 * Math.abs(g.dy),
-      onPanResponderMove: (_, { dx }) => {
-        if (!reduced) x.setValue(Math.max(-70, Math.min(70, dx * 0.45)));
-      },
-      onPanResponderRelease: (_, { dx, dy, vx }) => {
-        if (
-          Math.abs(dx) > 1.3 * Math.abs(dy) &&
-          (Math.abs(dx) >= 48 || (Math.abs(dx) > 24 && Math.abs(vx) > 0.55))
-        ) {
-          move(dx < 0 ? 1 : -1);
-          if (!reduced) x.setValue(dx < 0 ? 56 : -56);
-        }
-        settle();
-      },
-      onPanResponderTerminate: settle,
-    });
-  }, [x, move, reduced]);
-  return { handlers: enabled ? responder.panHandlers : {}, x };
-}
 
 export function MealSheet({ day, today, colors, reduced, onClose }) {
   const insets = useSafeAreaInsets();
@@ -191,7 +150,7 @@ export function MealSheet({ day, today, colors, reduced, onClose }) {
               }}
             >
               <Text
-                style={{ color: colors.fg, fontSize: 23, fontWeight: "700" }}
+                style={{ color: colors.fg, fontSize: 23, fontFamily: "Manrope700" }}
               >
                 Добавить еду
               </Text>
@@ -225,7 +184,7 @@ export function MealSheet({ day, today, colors, reduced, onClose }) {
                   >
                     <Text
                       style={{
-                        fontWeight: "600",
+                        fontFamily: "Manrope600",
                         color:
                           target === key ? colors.accentText : colors.muted,
                         fontSize: 16,
@@ -242,7 +201,7 @@ export function MealSheet({ day, today, colors, reduced, onClose }) {
               accessibilityRole="button"
               onPress={() => close({ day: target, meal: null })}
               style={({ pressed }) => ({
-                backgroundColor: pressed ? colors.selected : colors.summaryBg,
+                backgroundColor: pressed ? colors.selected : colors.selected,
                 borderRadius: 17,
                 padding: 16,
                 flexDirection: "row",
@@ -253,7 +212,7 @@ export function MealSheet({ day, today, colors, reduced, onClose }) {
               <Feather name="search" color={colors.accentText} size={23} />
               <View style={{ flex: 1, gap: 4 }}>
                 <Text
-                  style={{ fontSize: 17, fontWeight: "700", color: colors.fg }}
+                  style={{ fontSize: 17, fontFamily: "Manrope700", color: colors.fg }}
                 >
                   Добавить продукт
                 </Text>
@@ -289,14 +248,14 @@ export function MealSheet({ day, today, colors, reduced, onClose }) {
                     gap: 14,
                     padding: 16,
                     borderRadius: 17,
-                    backgroundColor: pressed ? colors.selected : colors.card,
+                    backgroundColor: pressed ? colors.border : colors.bg,
                   })}
                 >
                   <Feather name={icon} color={colors.accentText} size={23} />
                   <Text
                     style={{
                       fontSize: 17,
-                      fontWeight: "600",
+                      fontFamily: "Manrope600",
                       color: colors.fg,
                     }}
                   >

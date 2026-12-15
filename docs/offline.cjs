@@ -130,7 +130,7 @@ async function open(offline, seed = false) {
   await p.getByText(/TestUser/).waitFor();
   assert.equal(
     await p.locator("meta[name=theme-color]").getAttribute("content"),
-    "#171513",
+    "#151715",
   );
 }
 async function inspect() {
@@ -206,7 +206,7 @@ async function inspect() {
     await open(false);
     await p.getByText(/Синхронизировано/).waitFor();
     assert.equal(synced, 2);
-    await p.getByText("Принять правку", { exact: true }).tap();
+    await p.getByTestId("date-current").getByText("Принять правку", { exact: true }).tap();
     await p.getByText("178", { exact: true }).first().waitFor();
     await p.getByText("Правка от ChatGPT").waitFor({ state: "detached" });
     assert.equal(refreshes, 2);

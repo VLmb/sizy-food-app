@@ -1,7 +1,7 @@
 import { palette } from "./theme";
 import React from "react";
 import { View, Pressable } from "react-native";
-import { monthSummary, monthOffset } from "./analytics";
+import { monthSummary } from "./analytics";
 
 const row = {
   flexDirection: "row",
@@ -12,6 +12,7 @@ export default function Calendar({
   items,
   month,
   change,
+  turn,
   today,
   open,
   txt,
@@ -21,7 +22,7 @@ export default function Calendar({
   card,
   fg,
   muted,
-  accent,
+  accentText,
 }) {
   const { heat } = palette(dark);
   const { cells, avg, days, count, peak } = monthSummary(items, month);
@@ -31,15 +32,11 @@ export default function Calendar({
   return (
     <>
       <View style={row}>
-        {icon("chevron-left", "Прошлый месяц", () =>
-          change(monthOffset(month, -1)),
-        )}
+        {icon("chevron-left", "Прошлый месяц", () => turn(-1))}
         <Pressable onPress={() => change(today.slice(0, 7))}>
           {txt(caption[0].toUpperCase() + caption.slice(1), 19, fg, true)}
         </Pressable>
-        {icon("chevron-right", "Следующий месяц", () =>
-          change(monthOffset(month, 1)),
-        )}
+        {icon("chevron-right", "Следующий месяц", () => turn(1))}
       </View>
       {count
         ? summary(avg, "В среднем за день", "Дней с записями: " + count)
@@ -79,7 +76,7 @@ export default function Calendar({
                     gap: 4,
                     backgroundColor: bg,
                     borderWidth: date === today ? 2 : 0,
-                    borderColor: accent,
+                    borderColor: accentText,
                   }}
                 >
                   {txt(Number(date.slice(-2)), 15, color, true)}
