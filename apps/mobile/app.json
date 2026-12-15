@@ -17,7 +17,12 @@
     },
     "plugins": [
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      ["expo-camera", {
+        "cameraPermission": "Разрешите Sizy Food сканировать штрихкоды продуктов.",
+        "microphonePermission": false,
+        "recordAudioAndroid": false
+      }]
     ],
     "icon": "./assets/icon.png",
     "web": {

@@ -20,7 +20,8 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import diaryStorage from "./diaryStorage";
 import { randomUUID } from "expo-crypto";
 import Feather from "@expo/vector-icons/Feather";
-import { search, sum, valid, grams, quick } from "./foods";
+import Scanner from "./Scanner";
+import { barcode, lookup, search, sum, valid, grams, quick } from "./foods";
 import { Dock, Touch, useNavigation } from "./Navigation";
 import Calendar from "./Calendar";
 import { monthOffset } from "./analytics";
@@ -125,6 +126,8 @@ function Diary({ account, setAccount, notice }) {
     [food, select] = useState(null),
     [amount, weight] = useState("100"),
     [piece, unit] = useState(false);
+  const recipeDraft = useRef(null);
+  const [productCode, setProductCode] = useState(null);
   const [fields, edit] = useState([]),
     [parts, ingredients] = useState([]),
     [recipe, cooking] = useState(false),
@@ -266,6 +269,11 @@ function Diary({ account, setAccount, notice }) {
   }, [db, connection]);
   const dark = (db?.theme || "light") !== "light";
   function back() {
+    if (page === "scanner") {
+      go("search");
+      return true;
+    }
+    if (page === "create" && recipe) edit(recipeDraft.current);
     if (page === "chatgpt") {
       go("settings");
       return true;
@@ -375,7 +383,8 @@ function Diary({ account, setAccount, notice }) {
     setDishes(Boolean(food.parts));
   }
   const recent = all.filter((x) => !pending.includes(x));
-  const fast = quick(q, custom);
+  const code = barcode(q);
+  const fast = code ? null : quick(q, custom);
   const results = fast
     ? []
     : q.trim()
@@ -434,7 +443,10 @@ function Diary({ account, setAccount, notice }) {
     .filter((f) => Boolean(f.parts) === showDishes)
     .sort((a, b) => a.name.localeCompare(b.name, "ru"));
   function create(wantDish) {
-    const name = library ? "" : q;
+    const attached = !wantDish && (!library || recipe) ? code : null;
+    setProductCode(attached);
+    if (recipe && !wantDish) recipeDraft.current = fields;
+    const name = library || attached ? "" : q;
     edit(wantDish ? [name] : [name, "", "", "", ""]);
     if (wantDish) {
       ingredients([]);
@@ -490,6 +502,7 @@ function Diary({ account, setAccount, notice }) {
     calendar: "Календарь",
     mine: "Мои",
     search: recipe ? "Ингредиент" : "Добавить",
+    scanner: "Штрихкод",
     portion: "Порция",
     create: "Свой продукт",
     dish: "Своё блюдо",
@@ -538,6 +551,7 @@ function Diary({ account, setAccount, notice }) {
               />
             )}
             {txt(home ? "Sizy Food" : titles[page], 25, fg, true, flex)}
+            {page === "search" && icon("camera", "Сканировать штрихкод", () => go("scanner"))}
             {root && !account && !connection && (
               <Pressable disabled={waiting} onPress={() => go("settings")} style={{padding: 8}}>
                 {txt("Войти", 16, accentText, true)}
@@ -783,13 +797,32 @@ function Diary({ account, setAccount, notice }) {
                 ))}
               </>
             )}
+            {page === "scanner" && (
+              <>
+                <Scanner colors={colors} onScan={(value) => {
+                  const hit = lookup(value, custom);
+                  query(value);
+                  if (hit) choose(hit);
+                  else go("search");
+                }} />
+                {btn("Ввести вручную", () => {
+                  query("");
+                  go("search");
+                })}
+              </>
+            )}
             {page === "search" && (
               <>
                 {input("Продукт, штрихкод или «2 банана»", q, query, false, {
-                  autoFocus: true,
+                  autoFocus: !code,
                   clearButtonMode: "while-editing",
                 })}
-                {!recipe && (
+                {code && !results.length ? (
+                  <>
+                    {txt("Этого штрихкода пока нет в каталоге. Введите КБЖУ с упаковки, и в следующий раз продукт найдётся по коду.", 16, muted)}
+                    {btn("Создать продукт", () => create(false), true)}
+                  </>
+                ) : !recipe && (
                   <View style={row}>
                     <View style={flex}>
                       {btn("Свой продукт", () => create(false))}
@@ -810,7 +843,7 @@ function Diary({ account, setAccount, notice }) {
                     )}
                   </View>
                 ) : (
-                  txt(q ? "Результаты" : "Недавние и популярные", 15, muted)
+                  (!code || results.length > 0) && txt(q ? "Результаты" : "Недавние и популярные", 15, muted)
                 )}
                 <View style={{ gap: 5 }}>
                   {results.map((f) => (
@@ -827,7 +860,7 @@ function Diary({ account, setAccount, notice }) {
                     </Pressable>
                   ))}
                 </View>
-                {!fast &&
+                {!fast && !code &&
                   !results.length &&
                   txt("Попробуйте название бренда или штрихкод", 16, muted)}
               </>
@@ -835,6 +868,7 @@ function Diary({ account, setAccount, notice }) {
             {page === "portion" && (
               <>
                 {txt(food.name, 25, fg, true)}
+                {food.barcode && txt("Штрихкод   " + food.barcode, 14, muted)}
                 {food.code && txt("Open Food Facts   " + food.code, 14, muted)}
                 {food.parts && (
                   <View style={{ ...tile, gap: 8 }}>
@@ -890,6 +924,7 @@ function Diary({ account, setAccount, notice }) {
             )}
             {(dish || page === "create") && (
               <>
+                {!dish && productCode && txt("Штрихкод   " + productCode, 14, muted)}
                 {input(
                   "Название",
                   fields[0] || "",
@@ -976,6 +1011,7 @@ function Diary({ account, setAccount, notice }) {
                   () => {
                     const f = {
                       ...created,
+                      ...(!dish && productCode ? { barcode: productCode } : {}),
                       id: randomUUID(),
                       ...(dish
                         ? {
@@ -989,8 +1025,12 @@ function Diary({ account, setAccount, notice }) {
                         : {}),
                     };
                     save({ custom: { ...db.custom, [f.id]: f } });
-                    cooking(false);
                     query("");
+                    if (recipe && !dish) {
+                      edit(recipeDraft.current);
+                      return choose(f);
+                    }
+                    cooking(false);
                     if (library) {
                       setDishes(dish);
                       go("mine");

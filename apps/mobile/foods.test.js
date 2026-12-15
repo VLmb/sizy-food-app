@@ -41,3 +41,23 @@ test("monthly averages ignore missing dates and include recorded zeroes", () => 
   assert.equal(monthOffset("2026-01", -1), "2025-12");
   assert.equal(monthSummary([], "2026-01").count, 0);
 });
+test("barcode lookup checks the full GTIN and prefers personal products", () => {
+  const { barcode, lookup } = require("./foods");
+  assert.equal(barcode("96385074"), "96385074");
+  for (const bad of [
+    "",
+    "00000000",
+    "4607053473538",
+    "46070534x3537",
+    "705347",
+  ])
+    assert.equal(barcode(bad), null);
+  const milk = lookup("4607053473537");
+  assert.equal(milk.id, "off4607053473537");
+  assert.equal(lookup("04607053473537"), milk);
+  assert.equal(lookup("4006381333931"), undefined);
+  const own = { name: "Моё молоко", barcode: milk.code };
+  assert.deepEqual(search("4 607053 473537", [own]), [own]);
+  const upc = { name: "UPC", barcode: "036000291452" };
+  assert.equal(lookup("0036000291452", [upc]), upc);
+});

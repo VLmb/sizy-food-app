@@ -90,10 +90,37 @@ const catalog = staples.concat(
   })),
 );
 const names = catalog.map((f) => norm(f.name) + " " + (f.code || ""));
+// UPC-A may arrive as EAN-13 on iOS. Preserve all significant zeroes.
+function barcode(value) {
+  const code = String(value ?? "").replace(/\s/g, "");
+  if (!/^(?:\d{8}|\d{12,14})$/.test(code) || /^0+$/.test(code)) return null;
+  let sum = 0;
+  for (let i = 0; i < code.length; i++)
+    sum += Number(code[code.length - 1 - i]) * (i % 2 ? 3 : 1);
+  return sum % 10 === 0 ? code : null;
+}
+const key = (code) => code.padStart(14, "0");
+const byCode = new Map(
+  catalog.filter((f) => f.code).map((f) => [key(f.code), f]),
+);
+function lookup(code, custom = []) {
+  const id = barcode(code);
+  if (!id) return;
+  return (
+    custom.find((f) => f.barcode && key(String(f.barcode)) === key(id)) ||
+    byCode.get(key(id))
+  );
+}
 function search(q, custom = [], limit = 30) {
+  if (barcode(q)) {
+    const f = lookup(q, custom);
+    return f && limit > 0 ? [f] : [];
+  }
   const terms = norm(q).split(/\s+/);
   const matches = (s) => terms.every((t) => s.includes(t));
-  const result = custom.filter((f) => matches(norm(f.name))).slice(0, limit);
+  const result = custom
+    .filter((f) => matches(norm(f.name) + " " + (f.barcode || "")))
+    .slice(0, limit);
   for (let i = 0; i < catalog.length && result.length < limit; i++)
     if (matches(names[i])) result.push(catalog[i]);
   return result;
@@ -117,7 +144,7 @@ function valid(f) {
 function grams(n) {
   return Number.isFinite(n) && n > 0 && n <= 100000;
 }
-module.exports = { search, sum, valid, grams, catalog };
+module.exports = { barcode, lookup, search, sum, valid, grams, catalog };
 
 // A single, explicit portion. Never infer a unit for a product without a piece weight.
 function quick(text, custom = []) {
