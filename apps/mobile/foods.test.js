@@ -7,6 +7,49 @@ test("catalog and Russian search", () => {
   assert(search("курица").length > 5);
   assert(valid(search("Банан")[0]));
 });
+test("extra barcode index has valid unique codes without guessing missing macros", () => {
+  const { barcode, lookup, barcodeName } = require("./foods");
+  const base = new Set(
+    catalog.filter((x) => barcode(x.code)).map((x) => x.code.padStart(14, "0")),
+  );
+  assert.equal(base.size, 9879);
+  let full = 0,
+    partial = 0;
+  for (const [key, row] of Object.entries(require("./barcodes.json"))) {
+    assert(!base.has(key));
+    assert.equal(barcode(key), key);
+    assert.equal(barcodeName(key), row[0]);
+    if (row.length === 1) {
+      assert.equal(lookup(key), undefined);
+      partial++;
+    } else {
+      assert(valid(lookup(key)));
+      full++;
+    }
+  }
+  assert.deepEqual([full, partial], [6776, 21467]);
+  assert.deepEqual(lookup("4600080322106").v, [520, 5, 28, 62]);
+});
+test("online nutrition requires matching code and complete plausible values", () => {
+  const { parseProduct } = require("./offLookup");
+  const code = "4600080322106";
+  const product = {
+    code,
+    product_name_ru: "Вафли",
+    nutriments: {
+      "energy-kcal_100g": 520,
+      proteins_100g: 5,
+      fat_100g: 28,
+      carbohydrates_100g: 62,
+    },
+  };
+  assert.deepEqual(parseProduct(code, { product }).v, [520, 5, 28, 62]);
+  assert.equal(parseProduct("4607053473537", { product }), null);
+  for (const n of [null, undefined, -4, 99, "5"]) {
+    product.nutriments.proteins_100g = n;
+    assert.deepEqual(parseProduct(code, { product }), { name: "Вафли" });
+  }
+});
 test("quick portions", () => {
   for (const s of ["два средних банана", "Я съел 2 банана", "банан 2 шт"])
     assert.equal(quick(s).g, 236);
