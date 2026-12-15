@@ -32,7 +32,7 @@ const path = require("node:path");
     if (process.env.SHOTS)
       await p.screenshot({ path: path.join(process.env.SHOTS, n + ".png") });
   };
-  const tab = (name) => p.getByRole("tab", { name, exact: true }).tap();
+  const tab = (name) => p.getByRole("tab", { name, exact: true }).click();
   const click = (name) => p.getByRole("button", { name, exact: true }).tap();
   const session = await p.context().newCDPSession(p);
   async function swipe(dx, dy = 0, y = 245) {
@@ -222,6 +222,29 @@ const path = require("node:path");
     await p.getByLabel("Жиры, г", { exact: true }).fill("80");
     await p.getByText("Сохранить", { exact: true }).tap();
     await current.getByText(/2.240 ккал/).waitFor();
+    const excess = current.getByTestId("macro-excess");
+    assert.equal(await excess.count(), 0);
+    await current.getByTestId("daily-summary").tap();
+    await protein.fill("90");
+    await p.getByLabel("Жиры, г", { exact: true }).fill("55");
+    await click("Белки");
+    await p.getByTestId("chart-excess").first().waitFor();
+    await p.getByText("Сохранить", { exact: true }).tap();
+    // 118 g protein, 55 g fat, 158 g carbs. Only protein exceeds its goal.
+    await excess.waitFor();
+    const fraction = await excess.evaluate(
+      (bar) => bar.getBoundingClientRect().width / bar.parentElement.getBoundingClientRect().width,
+    );
+    assert(Math.abs(fraction - 28 / 118) < 0.01);
+    await shot("excess-dark");
+    await click("Настройки");
+    await p.getByText("Светлое", { exact: true }).tap();
+    await click("Назад");
+    await excess.waitFor();
+    await shot("excess-light");
+    await current.getByTestId("daily-summary").tap();
+    await click("Белки");
+    await shot("excess-graph");
     assert.deepEqual(errors, []);
     console.log("PASS");
   } finally {

@@ -15,6 +15,7 @@ const light = {
   track: "#E8EBE6",
   macros: ["#718981", "#AA9982", "#8A93A6"],
   heat: ["#DFE8DD", "#B5C9B7", "#506C5B"],
+  excess: "#D85755",
   error: "#A33039",
 };
 const dark = {
@@ -32,6 +33,7 @@ const dark = {
   track: "#3A403A",
   macros: ["#93B4A7", "#CEB699", "#ACB9D2"],
   heat: ["#2F3D34", "#385344", "#496F57"],
+  excess: "#F0807D",
   error: "#FF9999",
 };
 export const palette = (isDark) => (isDark ? dark : light);

@@ -257,8 +257,19 @@ export default function Trends({
                             opacity: active ? 1 : 0.62,
                             borderTopLeftRadius: 5,
                             borderTopRightRadius: 5,
+                            overflow: "hidden",
                           }}
-                        />
+                        >
+                          {n > target && (
+                            <View
+                              testID="chart-excess"
+                              style={{
+                                height: height(n) - height(target),
+                                backgroundColor: colors.excess,
+                              }}
+                            />
+                          )}
+                        </View>
                       )}
                     </View>
                     {(length === 7 ||
