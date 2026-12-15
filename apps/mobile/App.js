@@ -20,6 +20,8 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import diaryStorage from "./diaryStorage";
 import { randomUUID } from "expo-crypto";
 import Feather from "@expo/vector-icons/Feather";
+import EntryEditor from "./EntryEditor";
+import { revise, mergeEntries, uploadEntries } from "./entryEdits";
 import Scanner from "./Scanner";
 import { barcode, lookup, search, sum, valid, grams, quick } from "./foods";
 import { Dock, Touch, useNavigation } from "./Navigation";
@@ -96,6 +98,7 @@ function Diary({ account, setAccount, notice }) {
     useNavigation();
   const library = tab === "mine";
   const [showDishes, setDishes] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [deleted, undo] = useState(null);
   const [db, set] = useState(null),
     [error, warn] = useState(notice),
@@ -147,14 +150,17 @@ function Diary({ account, setAccount, notice }) {
       });
   }, []);
   function save(change, fromServer = false) {
-    const next = { ...live.current, ...change };
+    const previous = live.current;
+    const next = { ...previous, ...change };
     live.current = next;
     set(next);
     if (connection && !fromServer)
       message(Platform.OS === "web" && !navigator.onLine
         ? "Офлайн · изменения на устройстве" : "Ожидание синхронизации");
     queue = queue
-      .then(() => diaryStorage.setItem(key, JSON.stringify(next)))
+      .then(() => Platform.OS === "web"
+        ? diaryStorage.setItem(key, JSON.stringify(next), previous.items)
+        : diaryStorage.setItem(key, JSON.stringify(next)))
       .then(() => setStorageError(""))
       .catch(() => setStorageError("Не удалось сохранить данные на устройстве"));
   }
@@ -198,7 +204,7 @@ function Diary({ account, setAccount, notice }) {
       const snapshot = live.current;
       const { items, custom, removed, approved, rights } = snapshot;
       const remote = await sync(c, {
-        items,
+        ...uploadEntries(items),
         custom,
         removed,
         approved,
@@ -211,9 +217,11 @@ function Diary({ account, setAccount, notice }) {
         secret("");
       }
       const newer = snapshot !== live.current;
-      const change = { pendingCustom: remote.pendingCustom || {} };
+      if (!remote.corrections && Object.values(items).some(item => item._base))
+        throw Error("Обновите сервер для синхронизации правок");
+      const change = { ...mergeEntries(snapshot,live.current,remote), pendingCustom: remote.pendingCustom || {} };
       if (account) change.rights = remote.rights;
-      for (const k of ["items", "custom", "removed", "approved"])
+      for (const k of ["custom", "removed", "approved"])
         change[k] = { ...remote[k], ...live.current[k] };
       if (
         JSON.stringify(change) !==
@@ -421,6 +429,37 @@ function Diary({ account, setAccount, notice }) {
     unit(!!f.piece && !f.g);
     go("portion");
   }
+  function correct(draft, id, revision = randomUUID()) {
+    const current = live.current;
+    const updated = revise(current.items[id], draft, revision);
+    const conflicts = { ...current.conflicts };
+    delete conflicts[id];
+    save({ items: { ...current.items, [id]: updated }, conflicts });
+    date(updated.day);
+    go("home");
+  }
+  function review(draft, local) {
+    const x = db.items[draft.id];
+    if (!x || db.removed[x.id] || (!local && (x._base || db.removed[draft.revision]))) return null;
+    const describe = item => item.name + " · " + fmt(item.g) + " г · " + item.day;
+    return (
+      <View key={draft.revision} style={{ ...tile, gap: 8 }}>
+        {txt(local ? "Запись изменена на другом устройстве" : "Правка от ChatGPT", 16, accentText, true)}
+        {txt("Сейчас · " + describe(x), 15, muted)}
+        {txt(details(sum([x])) + " · " + fmt(sum([x])[0]) + " ккал", 14, muted)}
+        {txt((local ? "Ваша версия · " : "Предложение · ") + describe(draft), 16, fg, true)}
+        {power(sum([draft]))}
+        {btn(local ? "Применить мою версию" : "Принять правку",
+          () => correct(draft, x.id, local ? randomUUID() : draft.revision), true)}
+        {btn("Оставить как есть", () => {
+          if (!local) return flag("removed", { id: draft.revision });
+          const conflicts = { ...db.conflicts };
+          delete conflicts[x.id];
+          save({ conflicts });
+        })}
+      </View>
+    );
+  }
   function flag(k, x) {
     save({ [k]: { ...db[k], [x.id]: true } });
   }
@@ -503,6 +542,7 @@ function Diary({ account, setAccount, notice }) {
     mine: "Мои",
     search: recipe ? "Ингредиент" : "Добавить",
     scanner: "Штрихкод",
+    edit: "Изменить запись",
     portion: "Порция",
     create: "Свой продукт",
     dish: "Своё блюдо",
@@ -631,6 +671,8 @@ function Diary({ account, setAccount, notice }) {
                   )}
                 </View>
                 {summary(total)}
+                {Object.values(db.conflicts || {}).map(x => review(x, true))}
+                {Object.values(db.corrections || {}).map(x => review(x, false))}
                 {pending.map((x) => (
                   <View key={x.id} style={{ ...tile, gap: 10 }}>
                     {txt("ChatGPT   " + x.day, 14, muted)}
@@ -661,7 +703,12 @@ function Diary({ account, setAccount, notice }) {
                         paddingRight: 4,
                       }}
                     >
-                      <View style={{ flex: 1, gap: 7 }}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={"Изменить " + x.name}
+                        onPress={() => { setEditing(x); go("edit"); }}
+                        style={{ flex: 1, gap: 7 }}
+                      >
                         <View style={{ ...row, gap: 6 }}>
                           {txt(x.name, 16, fg, true, flex)}
                           {txt(Math.round(sum([x])[0]) + " ккал", 15, fg, true)}
@@ -676,7 +723,7 @@ function Diary({ account, setAccount, notice }) {
                             13,
                             muted,
                           )}
-                      </View>
+                      </Pressable>
                       {icon("x", "Удалить " + x.name, () => {
                         flag("removed", x);
                         undo(x);
@@ -796,6 +843,14 @@ function Diary({ account, setAccount, notice }) {
                   </Pressable>
                 ))}
               </>
+            )}
+            {page === "edit" && (
+              <EntryEditor
+                entry={editing}
+                current={!db.removed[editing.id] && db.items[editing.id]}
+                onSave={draft => correct(draft, editing.id)}
+                controls={{ txt, row, icon, input, btn, power, num, shift, muted, error: colors.error }}
+              />
             )}
             {page === "scanner" && (
               <>
@@ -1047,8 +1102,8 @@ function Diary({ account, setAccount, notice }) {
                 {txt(account.name, 16, accentText, true)}
                 {[
                   ["read", "Чтение дневника", "Показывать ChatGPT записи, калории, КБЖУ и личные продукты."],
-                  ["write", "Добавление еды", "Проверять предложения ChatGPT в дневнике, а продукты и блюда в разделе «Мои»."],
-                  ["auto", "Запись без подтверждения", "Сразу сохранять продукты и блюда в «Мои», а съеденные порции в дневник."],
+                  ["write", "Добавление и правка еды", "Проверять записи и правки в дневнике, продукты и блюда в «Мои». Для правок нужно чтение."],
+                  ["auto", "Запись без подтверждения", "Сразу сохранять записи, исправления, продукты и блюда от ChatGPT."],
                 ].map(([field, label, detail]) => {
                   const disabled = syncing || !verified || (field === "auto" && !db.rights.write);
                   return (
@@ -1171,7 +1226,7 @@ function Diary({ account, setAccount, notice }) {
                       <>
                         {Object.entries({
                           read: "Чтение дневника",
-                          write: "Добавление еды",
+                          write: "Добавление и правка еды",
                           auto: "Запись без подтверждения",
                         }).map(([k, l]) => (
                           <View key={k} style={row}>

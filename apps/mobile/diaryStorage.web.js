@@ -8,10 +8,10 @@ function sqlite() {
   return (runtime ??= initSqlJs({ locateFile: () => wasm.uri }));
 }
 
-// One SQLite file per account, separate from the guest diary. IDs and tombstones
-// are immutable, just like the server merge. A stale tab cannot drop newer rows.
+// One SQLite file per account. Only replace a diary row if the tab still
+// has the stored revision. Flags and library records remain insert-only.
 const sections = ["items", "custom", "removed", "approved"];
-function write(SQL, bytes, value) {
+function write(SQL, bytes, value, previous = {}) {
   const db = new SQL.Database(bytes);
   try {
     db.run(`CREATE TABLE IF NOT EXISTS records (
@@ -20,11 +20,19 @@ function write(SQL, bytes, value) {
     ) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY, payload TEXT NOT NULL);
     BEGIN;`);
-    const insert = db.prepare("INSERT OR IGNORE INTO records VALUES (?,?,?)");
+    const insert = db.prepare(`INSERT INTO records VALUES (?,?,?)
+      ON CONFLICT(section,id) DO UPDATE SET payload=excluded.payload
+      WHERE records.section='items'
+        AND coalesce(json_extract(records.payload,'$.revision'),records.id)=?`);
     const prefs = { ...value };
     for (const section of sections) {
       for (const [id, entry] of Object.entries(value[section] || {}))
-        insert.run([section, id, JSON.stringify(entry)]);
+        insert.run([
+          section,
+          id,
+          JSON.stringify(entry),
+          previous[id]?.revision || id,
+        ]);
       delete prefs[section];
     }
     insert.free();
@@ -68,8 +76,10 @@ export default {
       db.close();
     }
   },
-  async setItem(key, text) {
+  async setItem(key, text, previous) {
     const SQL = await sqlite();
-    await updateLocal(key, (bytes) => write(SQL, bytes, JSON.parse(text)));
+    await updateLocal(key, (bytes) =>
+      write(SQL, bytes, JSON.parse(text), previous),
+    );
   },
 };

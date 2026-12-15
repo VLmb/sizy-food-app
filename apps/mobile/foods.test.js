@@ -61,3 +61,40 @@ test("barcode lookup checks the full GTIN and prefers personal products", () => 
   const upc = { name: "UPC", barcode: "036000291452" };
   assert.equal(lookup("0036000291452", [upc]), upc);
 });
+const { mergeEntries, revise, uploadEntries } = require("./entryEdits");
+test("offline revisions preserve identity and rebase edits made during sync", () => {
+  const entry = {
+    id: "meal",
+    name: "Каша",
+    day: "2026-01-01",
+    g: 100,
+    time: 1000,
+    v: [100, 2, 4, 14],
+  };
+  const first = revise(entry, { ...entry, g: 150 }, "first");
+  const second = revise(first, { ...first, g: 200 }, "second");
+  const snapshot = { items: { meal: first } };
+  const current = { items: { meal: second }, removed: {} };
+  const upload = uploadEntries(snapshot.items);
+  assert.deepEqual(upload.edits, { meal: "meal" });
+  assert.equal(upload.items.meal._base, undefined);
+  const merged = mergeEntries(snapshot, current, {
+    items: upload.items,
+    removed: {},
+  });
+  assert.equal(merged.items.meal._base, "first");
+  assert.equal(merged.items.meal.time, 1000);
+  assert.equal(merged.items.meal.g, 200);
+  const remote = {
+    items: { meal: { ...entry, revision: "other" } },
+    removed: {},
+  };
+  const conflict = mergeEntries(snapshot, current, remote);
+  assert.equal(conflict.items.meal.g, 100);
+  assert.equal(conflict.conflicts.meal.g, 200);
+  assert.equal(
+    mergeEntries(snapshot, current, { ...remote, removed: { meal: true } })
+      .conflicts.meal,
+    undefined,
+  );
+});

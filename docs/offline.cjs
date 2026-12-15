@@ -58,6 +58,10 @@ async function open(offline, seed = false) {
         body.approved.kefir &&
         body.removed.soup
       );
+      const corrections = {};
+      const banana = Object.values(body.items).find((x) => x.name === "Банан");
+      if (banana && banana.g === 100 && !body.removed.proposal)
+        corrections.proposal = { ...banana, g: 200, revision: "proposal" };
       const pendingCustom = {};
       if (!body.approved.kefir)
         pendingCustom.kefir = {
@@ -77,6 +81,7 @@ async function open(offline, seed = false) {
         json: {
           ...body,
           pendingCustom,
+          corrections,
           rights: { read: true, write: true, auto: false },
         },
       });
@@ -188,10 +193,21 @@ async function inspect() {
     await open(true);
     await p.getByText("210", { exact: true }).first().waitFor();
     await inspect();
+    await p.getByLabel("Изменить Банан").tap();
+    await p.getByLabel("Масса, г").fill("100");
+    await p.getByText("Сохранить", { exact: true }).tap();
+    await p.getByText("89", { exact: true }).first().waitFor();
+    await p.waitForTimeout(300);
+    await ctx.close();
+    await open(true);
+    await p.getByText("89", { exact: true }).first().waitFor();
     await ctx.close();
     await open(false);
     await p.getByText(/Синхронизировано/).waitFor();
     assert.equal(synced, 2);
+    await p.getByText("Принять правку", { exact: true }).tap();
+    await p.getByText("178", { exact: true }).first().waitFor();
+    await p.getByText("Правка от ChatGPT").waitFor({ state: "detached" });
     assert.equal(refreshes, 2);
     await p.getByLabel("Настройки", { exact: true }).tap();
     await p.getByText("Выйти из аккаунта", { exact: true }).tap();
@@ -199,7 +215,7 @@ async function inspect() {
     await p.reload();
     await p.getByText("Войти", { exact: true }).waitFor();
     console.log(
-      "PASS migration, session, library approval and rejection, 2 offline launches, SQLite, sync, logout",
+      "PASS migration, session, library approval and rejection, offline edits, MCP confirmation, SQLite, sync, logout",
     );
   } catch (e) {
     console.log((await p.locator("body").innerText()).slice(0, 230));
