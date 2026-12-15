@@ -169,3 +169,32 @@ test("meal grouping preserves daily nutrition, existing entries and edits", () =
     "unspecified",
   );
 });
+
+test("daily target derives energy from three macros", () => {
+  const { dailyGoals } = require("./analytics");
+  assert.deepEqual(dailyGoals(), [2115, 140, 75, 220]);
+  assert.deepEqual(dailyGoals([160, 80, 220]), [2240, 160, 80, 220]);
+});
+
+test("trends count recorded dates only and compare disjoint periods across years", () => {
+  const { trends } = require("./analytics");
+  const entry = (day, g) => ({ day, g, v: [100, 10, 4, 6] });
+  const report = trends([
+    entry("2025-12-20", 300),
+    entry("2025-12-21", 50),
+    entry("2025-12-27", 100),
+    entry("2025-12-28", 50),
+    entry("2025-12-28", 100),
+    entry("2026-01-03", 50),
+    entry("2026-01-04", 200),
+  ], "2026-01-03", 7);
+  assert.equal(report.dates[0], "2025-12-28");
+  assert.equal(report.count, 2);
+  assert.equal(report.days["2026-01-01"], undefined);
+  assert.deepEqual(report.avg, [100, 10, 4, 6]);
+  assert.equal(report.previousCount, 2);
+  assert.deepEqual(report.previousAvg, [75, 7.5, 3, 4.5]);
+  const empty = trends([], "2024-03-01", 30);
+  assert.equal(empty.count, 0);
+  assert.equal(empty.dates[28], "2024-02-29");
+});

@@ -32,7 +32,7 @@ const path = require("node:path");
     if (process.env.SHOTS)
       await p.screenshot({ path: path.join(process.env.SHOTS, n + ".png") });
   };
-  const tab = (name) => p.getByRole("tab", { name, exact: true }).tap();
+  const tab = (name) => p.getByRole("tab", { name, exact: true }).click();
   const click = (name) => p.getByRole("button", { name, exact: true }).tap();
   const session = await p.context().newCDPSession(p);
   async function swipe(dx, dy = 0, y = 245) {
@@ -135,6 +135,7 @@ const path = require("node:path");
           removed: {},
           approved: {},
           theme: "light",
+          goals: [2500, 140, 75, 220],
           rights: {},
         }),
       );
@@ -142,6 +143,27 @@ const path = require("node:path");
     await p.goto("http://127.0.0.1:18743/");
     await current.getByText("Сегодня").waitFor();
     await shot("porcelain");
+    await current.getByText(/2.115 ккал/).waitFor();
+    await current.getByTestId("daily-summary").tap();
+    await p.getByText("Заполнено 7 из 7").waitFor();
+    await shot("trends");
+    await click("Белки");
+    await click("14 дней");
+    await p.getByText("Заполнено 14 из 14").waitFor();
+    await shot("protein");
+    await click("30 дней");
+    await click("Предыдущий период");
+    await p.getByText("Заполнено 10 из 30").waitFor();
+    await click("Предыдущий период");
+    await p.getByText("Нет записей", { exact: true }).waitFor();
+    await click("Следующий период");
+    await click("Следующий период");
+    await click("Выбрать предыдущий день");
+    await click("Открыть день в дневнике");
+    await current.getByText("Вчера").waitFor();
+    await pause(350);
+    await click("Следующий день");
+    await pause(450);
     assert((await swipe(180)) > 135);
     await current.getByText("Вчера").waitFor();
     await swipe(-160);
@@ -161,6 +183,7 @@ const path = require("node:path");
     await swipe(-180, 0, 420);
     assert.equal(previous, await current.innerText());
     await tab("Дневник");
+    await current.getByText("Сегодня").waitFor();
     await pause(380);
     await click("Настройки");
     await p.getByText("Тёмное", { exact: true }).tap();
@@ -179,13 +202,49 @@ const path = require("node:path");
     await current.getByText("Сегодня").waitFor();
     await click("Настройки");
     await p.getByText("Цели на день", { exact: true }).tap();
-    await p.getByRole("textbox").first().fill("2400");
+    const protein = p.getByLabel("Белки, г", { exact: true });
+    await shot("trends-narrow");
+    await p.setViewportSize({ width: 390, height: 844 });
+    await shot("trends-night");
+    await protein.fill("");
+    await p.getByText(/Введите от 1/).waitFor();
+    await protein.fill("160");
+    await p.getByText(/^2.195 ккал$/).waitFor();
+    await p.setViewportSize({ width: 390, height: 844 });
+    await shot("trends-dark");
     await p.getByText("Сохранить", { exact: true }).tap();
     await click("Назад");
-    await current.getByText(/2.400 ккал/).waitFor();
+    await current.getByText(/2.195 ккал/).waitFor();
     await pause(450);
     await p.reload();
-    await current.getByText(/2.400 ккал/).waitFor();
+    await current.getByText(/2.195 ккал/).waitFor();
+    await current.getByTestId("daily-summary").tap();
+    await p.getByLabel("Жиры, г", { exact: true }).fill("80");
+    await p.getByText("Сохранить", { exact: true }).tap();
+    await current.getByText(/2.240 ккал/).waitFor();
+    const excess = current.getByTestId("macro-excess");
+    assert.equal(await excess.count(), 0);
+    await current.getByTestId("daily-summary").tap();
+    await protein.fill("90");
+    await p.getByLabel("Жиры, г", { exact: true }).fill("55");
+    await click("Белки");
+    await p.getByTestId("chart-excess").first().waitFor();
+    await p.getByText("Сохранить", { exact: true }).tap();
+    // 118 g protein, 55 g fat, 158 g carbs. Only protein exceeds its goal.
+    await excess.waitFor();
+    const fraction = await excess.evaluate(
+      (bar) => bar.getBoundingClientRect().width / bar.parentElement.getBoundingClientRect().width,
+    );
+    assert(Math.abs(fraction - 28 / 118) < 0.01);
+    await shot("excess-dark");
+    await click("Настройки");
+    await p.getByText("Светлое", { exact: true }).tap();
+    await click("Назад");
+    await excess.waitFor();
+    await shot("excess-light");
+    await current.getByTestId("daily-summary").tap();
+    await click("Белки");
+    await shot("excess-graph");
     assert.deepEqual(errors, []);
     console.log("PASS");
   } finally {
