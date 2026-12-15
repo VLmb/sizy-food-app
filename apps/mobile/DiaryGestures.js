@@ -3,6 +3,7 @@ import {
   Animated,
   Easing,
   Modal,
+  ScrollView,
   PanResponder,
   Platform,
   Pressable,
@@ -11,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { meals } from "./meals";
 import Feather from "@expo/vector-icons/Feather";
 
 const native = Platform.OS !== "web";
@@ -62,11 +64,12 @@ export function useDateSwipe(move, reduced) {
   return { handlers: enabled ? responder.panHandlers : {}, x };
 }
 
-export function DateSheet({ day, today, colors, reduced, onClose }) {
+export function MealSheet({ day, today, colors, reduced, onClose }) {
   const insets = useSafeAreaInsets();
   const slide = useRef(new Animated.Value(1)).current;
   const shade = useRef(new Animated.Value(0)).current;
-  const [height, setHeight] = useState(300);
+  const [target, select] = useState(day);
+  const [height, setHeight] = useState(440);
   const closing = useRef(false);
   useEffect(() => {
     const animation = Animated.parallel([
@@ -134,12 +137,12 @@ export function DateSheet({ day, today, colors, reduced, onClose }) {
           />
         </Animated.View>
         <Animated.View
-          {...pan.panHandlers}
           onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
           style={{
             alignSelf: "center",
             width: "100%",
             maxWidth: 540,
+            maxHeight: "95%",
             paddingHorizontal: 20,
             paddingTop: 10,
             paddingBottom: Math.max(16, insets.bottom),
@@ -147,7 +150,7 @@ export function DateSheet({ day, today, colors, reduced, onClose }) {
             borderTopLeftRadius: 24,
             borderTopRightRadius: 24,
             gap: 4,
-            ...(!native && { touchAction: "none" }),
+
             ...(reduced
               ? { opacity: shade }
               : {
@@ -163,52 +166,146 @@ export function DateSheet({ day, today, colors, reduced, onClose }) {
           }}
         >
           <View
+            {...pan.panHandlers}
             style={{
-              alignSelf: "center",
-              height: 4,
-              width: 36,
-              borderRadius: 2,
-              backgroundColor: colors.muted,
-              opacity: 0.45,
-              marginBottom: 12,
+              paddingBottom: 12,
+              gap: 16,
+              ...(!native && { touchAction: "none" }),
             }}
-          />
-          <Text style={{ color: colors.muted, fontSize: 15, marginBottom: 6 }}>
-            На какой день записать еду?
-          </Text>
-          {[
-            [day, "Выбранный день", "calendar"],
-            [today, "Сегодня", "sun"],
-          ].map(([key, label, icon]) => (
+          >
+            <View
+              style={{
+                alignSelf: "center",
+                height: 4,
+                width: 36,
+                borderRadius: 2,
+                backgroundColor: colors.muted,
+                opacity: 0.45,
+              }}
+            />
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <Text
+                style={{ color: colors.fg, fontSize: 23, fontWeight: "700" }}
+              >
+                Добавить еду
+              </Text>
+              <Pressable
+                onPress={() => close()}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Закрыть"
+              >
+                <Feather name="x" size={22} color={colors.muted} />
+              </Pressable>
+            </View>
+          </View>
+          <ScrollView contentContainerStyle={{ gap: 12 }} bounces={false}>
+            {day !== today && (
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {[day, today].map((key) => (
+                  <Pressable
+                    key={key}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: target === key }}
+                    onPress={() => select(key)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 12,
+                      alignItems: "center",
+                      borderRadius: 12,
+                      backgroundColor:
+                        target === key ? colors.selected : colors.card,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontWeight: "600",
+                        color:
+                          target === key ? colors.accentText : colors.muted,
+                        fontSize: 16,
+                      }}
+                    >
+                      {key === today ? "Сегодня" : longDate(key)}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
             <Pressable
-              key={key}
+              accessibilityLabel="Добавить продукт"
               accessibilityRole="button"
-              accessibilityLabel={label + ", " + longDate(key)}
-              onPress={() => close(key)}
+              onPress={() => close({ day: target, meal: null })}
               style={({ pressed }) => ({
+                backgroundColor: pressed ? colors.selected : colors.summaryBg,
+                borderRadius: 17,
+                padding: 16,
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 14,
-                minHeight: 64,
-                paddingHorizontal: 10,
-                borderRadius: 14,
-                backgroundColor: pressed ? colors.selected : "transparent",
               })}
             >
-              <Feather name={icon} color={colors.accentText} size={22} />
-              <View style={{ flex: 1, gap: 2 }}>
+              <Feather name="search" color={colors.accentText} size={23} />
+              <View style={{ flex: 1, gap: 4 }}>
                 <Text
-                  style={{ fontWeight: "700", fontSize: 17, color: colors.fg }}
+                  style={{ fontSize: 17, fontWeight: "700", color: colors.fg }}
                 >
-                  {label}
+                  Добавить продукт
                 </Text>
                 <Text style={{ fontSize: 14, color: colors.muted }}>
-                  {longDate(key)}
+                  Поиск или «2 банана»
                 </Text>
               </View>
-              <Feather name="chevron-right" size={18} color={colors.muted} />
+              <Feather
+                name="chevron-right"
+                size={20}
+                color={colors.accentText}
+              />
             </Pressable>
-          ))}
+            <Text style={{ fontSize: 15, color: colors.muted, marginTop: 6 }}>
+              По приёму пищи
+            </Text>
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                justifyContent: "space-between",
+                rowGap: 10,
+              }}
+            >
+              {meals.slice(0, 4).map(({ id, name, icon }) => (
+                <Pressable
+                  key={id}
+                  accessibilityRole="button"
+                  accessibilityLabel={name}
+                  onPress={() => close({ day: target, meal: id })}
+                  style={({ pressed }) => ({
+                    width: "48.5%",
+                    gap: 14,
+                    padding: 16,
+                    borderRadius: 17,
+                    backgroundColor: pressed ? colors.selected : colors.card,
+                  })}
+                >
+                  <Feather name={icon} color={colors.accentText} size={23} />
+                  <Text
+                    style={{
+                      fontSize: 17,
+                      fontWeight: "600",
+                      color: colors.fg,
+                    }}
+                  >
+                    {name}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </ScrollView>
         </Animated.View>
       </View>
     </Modal>

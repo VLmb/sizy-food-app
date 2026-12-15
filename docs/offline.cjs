@@ -182,6 +182,7 @@ async function inspect() {
     await p.getByRole("tab", { name: "Дневник" }).tap();
     await p.getByText("Сегодня", { exact: true }).waitFor();
     await p.getByLabel("Добавить еду").tap();
+    await p.getByLabel("Добавить продукт", {exact:true}).tap();
     await p.getByRole("textbox").first().fill("2 банана");
     await p
       .getByText(/^Записать /)

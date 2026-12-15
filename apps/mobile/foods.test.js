@@ -98,3 +98,31 @@ test("offline revisions preserve identity and rebase edits made during sync", ()
     undefined,
   );
 });
+test("meal grouping preserves daily nutrition, existing entries and edits", () => {
+  const { groupMeals } = require("./meals");
+  const base = {
+    id: "a",
+    name: "Хлеб",
+    day: "2026-01-02",
+    g: 50,
+    v: [250, 8, 2, 50],
+  };
+  const entries = [
+    base,
+    { ...base, id: "b", meal: "snack" },
+    { ...base, id: "c", meal: "breakfast" },
+  ];
+  const grouped = groupMeals(entries);
+  assert.deepEqual(
+    grouped.map((x) => x.id),
+    ["breakfast", "snack", "unspecified"],
+  );
+  assert.deepEqual(sum(grouped.flatMap((group) => group.items)), sum(entries));
+  const moved = revise(base, { ...base, meal: "dinner" }, "revision");
+  assert.equal(uploadEntries({ a: moved }).items.a.meal, "dinner");
+  assert.equal(revise(moved, base, "next").meal, "dinner");
+  assert.equal(
+    revise(moved, { ...base, meal: "unspecified" }, "clear").meal,
+    "unspecified",
+  );
+});

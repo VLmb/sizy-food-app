@@ -11,6 +11,7 @@ with sync_playwright() as pw:
  def click(s):
     if s in ['Добавить еду','Создать продукт','Создать блюдо']:
         p.get_by_role('button',name=s).click()
+        if s=="Добавить еду": p.get_by_role("button",name="Добавить продукт",exact=True).click()
     else:
         p.get_by_text(s,exact=True).first.click()
  def shot(s):

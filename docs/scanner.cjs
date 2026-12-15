@@ -65,6 +65,7 @@ async function run() {
       );
     };
     await click("Добавить еду");
+    await click("Добавить продукт");
     await p.context().setOffline(true);
     await scan("4607053473537");
     await text("Порция").waitFor();
