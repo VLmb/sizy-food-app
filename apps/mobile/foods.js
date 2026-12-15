@@ -103,17 +103,25 @@ const key = (code) => code.padStart(14, "0");
 const byCode = new Map(
   catalog.filter((f) => f.code).map((f) => [key(f.code), f]),
 );
-function lookup(code, custom = []) {
+function barcodeName(code) {
+  return require("./barcodes.json")[key(code)]?.[0] || "";
+}
+function lookup(code, custom = [], cached = {}) {
   const id = barcode(code);
   if (!id) return;
-  return (
-    custom.find((f) => f.barcode && key(String(f.barcode)) === key(id)) ||
-    byCode.get(key(id))
-  );
+  const gtin = key(id);
+  const hit =
+    custom.find((f) => f.barcode && key(String(f.barcode)) === gtin) ||
+    byCode.get(gtin) ||
+    cached[gtin];
+  if (hit) return hit;
+  const row = require("./barcodes.json")[gtin];
+  if (row?.length === 5)
+    return { id: "off" + id, code: id, name: row[0], v: row.slice(1) };
 }
-function search(q, custom = [], limit = 30) {
+function search(q, custom = [], limit = 30, cached = {}) {
   if (barcode(q)) {
-    const f = lookup(q, custom);
+    const f = lookup(q, custom, cached);
     return f && limit > 0 ? [f] : [];
   }
   const terms = norm(q).split(/\s+/);
@@ -144,7 +152,16 @@ function valid(f) {
 function grams(n) {
   return Number.isFinite(n) && n > 0 && n <= 100000;
 }
-module.exports = { barcode, lookup, search, sum, valid, grams, catalog };
+module.exports = {
+  barcodeName,
+  barcode,
+  lookup,
+  search,
+  sum,
+  valid,
+  grams,
+  catalog,
+};
 
 // A single, explicit portion. Never infer a unit for a product without a piece weight.
 function quick(text, custom = []) {

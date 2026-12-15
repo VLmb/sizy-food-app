@@ -22,6 +22,7 @@ import { randomUUID } from "expo-crypto";
 import Feather from "@expo/vector-icons/Feather";
 import EntryEditor from "./EntryEditor";
 import { revise, mergeEntries, uploadEntries } from "./entryEdits";
+import BarcodeFallback from "./BarcodeFallback";
 import Scanner from "./Scanner";
 import { barcode, lookup, search, sum, valid, grams, quick } from "./foods";
 import { Dock, Touch, useNavigation } from "./Navigation";
@@ -402,7 +403,7 @@ function Diary({ account, setAccount, notice }) {
   const results = fast
     ? []
     : q.trim()
-      ? search(q, custom)
+      ? search(q, custom, 30, db.offCache)
       : [
           ...new Map(
             [...recent, ...custom, ...search("", [], 10)]
@@ -494,11 +495,11 @@ function Diary({ account, setAccount, notice }) {
   const mine = custom
     .filter((f) => Boolean(f.parts) === showDishes)
     .sort((a, b) => a.name.localeCompare(b.name, "ru"));
-  function create(wantDish) {
+  function create(wantDish, suggestedName = "") {
     const attached = !wantDish && (!library || recipe) ? code : null;
     setProductCode(attached);
     if (recipe && !wantDish) recipeDraft.current = fields;
-    const name = library || attached ? "" : q;
+    const name = attached ? suggestedName : library ? "" : q;
     edit(wantDish ? [name] : [name, "", "", "", ""]);
     if (wantDish) {
       ingredients([]);
@@ -843,7 +844,7 @@ function Diary({ account, setAccount, notice }) {
             {page === "scanner" && (
               <>
                 <Scanner colors={colors} onScan={(value) => {
-                  const hit = lookup(value, custom);
+                  const hit = lookup(value, custom, db.offCache);
                   query(value);
                   if (hit) choose(hit);
                   else go("search");
@@ -871,10 +872,16 @@ function Diary({ account, setAccount, notice }) {
                   </View>
                 )}
                 {code && !results.length ? (
-                  <>
-                    {txt("Этого штрихкода пока нет в каталоге. Введите КБЖУ с упаковки, и в следующий раз продукт найдётся по коду.", 16, muted)}
-                    {btn("Создать продукт", () => create(false), true)}
-                  </>
+                  <BarcodeFallback
+                    key={code}
+                    {...{ code, txt, btn, muted }}
+                    onCreate={name => create(false, name)}
+                    onFound={product => {
+                      const recent = Object.entries(live.current.offCache || {}).slice(-199);
+                      save({ offCache: { ...Object.fromEntries(recent), [code.padStart(14, "0")]: product } }, true);
+                      choose(product);
+                    }}
+                  />
                 ) : !recipe && (
                   <View style={row}>
                     <View style={flex}>

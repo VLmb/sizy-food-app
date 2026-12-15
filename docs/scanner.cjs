@@ -71,6 +71,44 @@ async function run() {
     await text("Порция").waitFor();
     await p.getByText(/Простоквашино/).waitFor();
     await click("Назад");
+    await scan("4600080322106");
+    await p.getByText(/вафли Коровка/).waitFor();
+    await click("Назад");
+    const input = p.getByRole("textbox").first();
+    await input.fill("4600068038029");
+    await text("Создать продукт").click();
+    assert.match(await p.getByLabel("Название").inputValue(), /Белый квас/);
+    await click("Назад");
+    await p.context().setOffline(false);
+    let requests = 0;
+    await p.route("https://world.openfoodfacts.org/**", async (route) => {
+      requests++;
+      assert(route.request().url().includes("/3017620422003.json"));
+      await route.fulfill({
+        json: {
+          product: {
+            code: "3017620422003",
+            product_name_ru: "Тестовый продукт",
+            nutriments: {
+              "energy-kcal_100g": 120,
+              proteins_100g: 10,
+              fat_100g: 4,
+              carbohydrates_100g: 11,
+            },
+          },
+        },
+      });
+    });
+    await input.fill("3017620422003");
+    await text("Найти в Open Food Facts").click();
+    await text("Порция").waitFor();
+    await text("Тестовый продукт").waitFor();
+    await click("Назад");
+    await p.context().setOffline(true);
+    await input.fill("");
+    await input.fill("3017620422003");
+    await text("Тестовый продукт").waitFor();
+    assert.equal(requests, 1);
     await scan("4006381333931");
     await text("Создать продукт").click();
     for (const [label, value] of [
