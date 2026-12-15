@@ -2,7 +2,7 @@ import React from "react";
 import { View, Text } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 
-export const defaultGoals = [2100, 140, 75, 220];
+import Feather from "@expo/vector-icons/Feather";
 const row = { flexDirection: "row", alignItems: "center" };
 const number = (n) => Math.round(n).toLocaleString("ru-RU");
 
@@ -111,7 +111,10 @@ export default function Summary({
             })}
             {txt("ккал", 16, muted, false, { fontFamily: "Manrope600" })}
           </View>
-          {txt("из " + number(goals[0]) + " ккал за день", 13, muted)}
+          <View style={{ ...row, gap: 4, flexWrap: "wrap" }}>
+            {txt("из " + number(goals[0]) + " ккал за день", 13, muted)}
+            {!label && <Feather name="chevron-right" color={muted} size={15} />}
+          </View>
         </View>
         <Gauge ratio={values[0] / goals[0]} colors={colors} />
       </View>

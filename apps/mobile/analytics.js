@@ -16,15 +16,10 @@ function monthSummary(items, month) {
         ? month + "-" + pad(i - offset + 1)
         : null,
   );
-  const days = {};
-  for (const x of items) {
-    if (!x.day.startsWith(month + "-")) continue;
-    const values = sum([x]);
-    days[x.day] = days[x.day]?.map((n, i) => n + values[i]) || values;
-  }
-  const recorded = Object.values(days);
-  const avg = [0, 1, 2, 3].map(
-    (i) => recorded.reduce((n, v) => n + v[i], 0) / (recorded.length || 1),
+  const { days, recorded, avg } = aggregate(
+    items,
+    month + "-01",
+    month + "-31",
   );
   return {
     cells,
@@ -34,4 +29,56 @@ function monthSummary(items, month) {
     peak: Math.max(1, ...recorded.map((v) => v[0])),
   };
 }
-module.exports = { monthSummary, monthOffset };
+
+const dateKey = (d) =>
+  [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, "0"),
+    String(d.getDate()).padStart(2, "0"),
+  ].join("-");
+const shift = (day, n) => {
+  let d = new Date(day + "T12:00:00");
+  d.setDate(d.getDate() + n);
+  return dateKey(d);
+};
+
+function dailyGoals(macros = [140, 75, 220]) {
+  const [protein, fat, carbs] = macros;
+  return [4 * protein + 9 * fat + 4 * carbs, protein, fat, carbs];
+}
+
+function aggregate(items, start, end) {
+  const days = {};
+  for (const item of items) {
+    if (!item.day || item.day < start || item.day > end) continue;
+    const values = sum([item]);
+    days[item.day] = days[item.day]?.map((n, i) => n + values[i]) || values;
+  }
+  const recorded = Object.values(days);
+  const avg = [0, 1, 2, 3].map(
+    (i) => recorded.reduce((n, v) => n + v[i], 0) / (recorded.length || 1),
+  );
+  return { days, recorded, avg };
+}
+
+function trends(items, end, length) {
+  const start = shift(end, 1 - length);
+  const current = aggregate(items, start, end);
+  const previous = aggregate(items, shift(start, -length), shift(start, -1));
+  return {
+    dates: Array.from({ length }, (_, i) => shift(start, i)),
+    days: current.days,
+    count: current.recorded.length,
+    avg: current.avg,
+    previousCount: previous.recorded.length,
+    previousAvg: previous.avg,
+  };
+}
+module.exports = {
+  monthSummary,
+  monthOffset,
+  dailyGoals,
+  dateKey,
+  shift,
+  trends,
+};

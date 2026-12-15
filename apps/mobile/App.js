@@ -1,6 +1,7 @@
 import { useFonts } from "expo-font";
 import DatePager from "./DatePager";
-import Summary, { defaultGoals } from "./Summary";
+import Summary from "./Summary";
+import Trends from "./Trends";
 import { fonts, palette } from "./theme";
 import React, { useEffect, useState, useRef } from "react";
 import {
@@ -30,23 +31,12 @@ import Scanner from "./Scanner";
 import { barcode, lookup, search, sum, valid, grams, quick } from "./foods";
 import { Dock, Touch, useNavigation } from "./Navigation";
 import Calendar from "./Calendar";
-import { monthOffset } from "./analytics";
+import { monthOffset, dailyGoals, shift, dateKey } from "./analytics";
 import MealCard from "./MealCard";
 import { groupMeals, mealInfo } from "./meals";
 import { MealSheet, longDate } from "./DiaryGestures";
 import { connect, sync } from "./sync";
 
-const dateKey = (d) =>
-  [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, "0"),
-    String(d.getDate()).padStart(2, "0"),
-  ].join("-");
-const shift = (day, n) => {
-  let d = new Date(day + "T12:00:00");
-  d.setDate(d.getDate() + n);
-  return dateKey(d);
-};
 const num = (s) => (s.trim() ? Number(s.replace(",", ".")) : NaN);
 const fmt = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
 const details = (v) =>
@@ -125,7 +115,11 @@ function Diary({ account, setAccount, notice }) {
   useEffect(() => {
     if (page !== "calendar") setMonth(day.slice(0, 7));
   }, [day, page]);
-  const [goalFields, editGoals] = useState([]);
+  const goalsOrigin = useRef("home");
+  function openGoals() {
+    goalsOrigin.current = page;
+    go("goals");
+  }
   const [expanded, expand] = useState(null);
   const [selectedMeal, setMeal] = useState(null);
   const meal = library ? null : selectedMeal;
@@ -293,7 +287,11 @@ function Diary({ account, setAccount, notice }) {
       return true;
     }
     if (page === "create" && recipe) edit(recipeDraft.current);
-    if (page === "chatgpt" || page === "goals") {
+    if (page === "goals") {
+      go(goalsOrigin.current);
+      return true;
+    }
+    if (page === "chatgpt") {
       go("settings");
       return true;
     }
@@ -389,7 +387,7 @@ function Diary({ account, setAccount, notice }) {
     .filter((x) => !db.removed[x.id])
     .sort((a, b) => b.time - a.time);
   const pending = all.filter((x) => x.pending && !db.approved[x.id]);
-  const goals = db.goals || defaultGoals;
+  const goals = dailyGoals(db.goals?.slice(1));
   const custom = Object.values(db.custom).filter((f) => !db.removed[f.id]);
   const proposals = Object.values(db.pendingCustom || {}).filter(
     (f) => !db.removed[f.id] && !db.approved[f.id] && !db.custom[f.id],
@@ -530,7 +528,7 @@ function Diary({ account, setAccount, notice }) {
     create: "Свой продукт",
     dish: "Своё блюдо",
     settings: "Настройки",
-    goals: "Цели на день",
+    goals: "Цели и статистика",
     chatgpt: "ChatGPT",
   };
   const home = page === "home";
@@ -709,7 +707,15 @@ function Diary({ account, setAccount, notice }) {
                         ),
                       )}
                     </View>
-                    {summary(sum(entries))}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityHint="Открыть цели и статистику по дням"
+                      testID="daily-summary"
+                      onPress={openGoals}
+                      style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
+                    >
+                      {summary(sum(entries))}
+                    </Pressable>
                     {Object.values(db.conflicts || {}).map((x) =>
                       review(x, true),
                     )}
@@ -1204,43 +1210,19 @@ function Diary({ account, setAccount, notice }) {
               </>
             )}
             {page === "goals" && (
-              <>
-                {["Ккал", "Белки, г", "Жиры, г", "Углеводы, г"].map(
-                  (label, i) => (
-                    <View key={label} style={{ gap: 6 }}>
-                      {txt(label, 15, muted)}
-                      {input(
-                        label,
-                        goalFields[i],
-                        (v) =>
-                          editGoals(
-                            goalFields.map((x, j) => (j === i ? v : x)),
-                          ),
-                        true,
-                      )}
-                    </View>
-                  ),
-                )}
-                {btn(
-                  "Сохранить",
-                  () => {
-                    save({ goals: goalFields.map(num) });
-                    go("settings");
-                  },
-                  true,
-                  !goalFields.every(
-                    (v, i) =>
-                      Number.isInteger(num(v)) &&
-                      num(v) > 0 &&
-                      num(v) < (i ? 1000 : 10000),
-                  ),
-                )}
-                {txt(
-                  "Укажите целые положительные значения. Цели для индикаторов сохраняются на этом устройстве.",
-                  14,
-                  muted,
-                )}
-              </>
+              <Trends
+                {...{ goals, colors, txt, fmt, input, btn, icon }}
+                items={recent}
+                end={goalsOrigin.current === "home" ? day : today}
+                saveGoals={(values) => {
+                  save({ goals: values });
+                  back();
+                }}
+                openDay={(selected) => {
+                  date(selected);
+                  go("home");
+                }}
+              />
             )}
             {page === "settings" && (
               <>
@@ -1263,10 +1245,7 @@ function Diary({ account, setAccount, notice }) {
                     {btn("Войти в аккаунт", () => signIn(false), false, waiting)}
                   </>
                 )}
-                {btn("Цели на день", () => {
-                  editGoals(goals.map(String));
-                  go("goals");
-                })}
+                {btn("Цели на день", openGoals)}
                 {txt("Оформление", 20, fg, true)}
                 <View style={row}>
                   {["dark", "light"].map((theme, i) => (

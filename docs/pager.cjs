@@ -135,6 +135,7 @@ const path = require("node:path");
           removed: {},
           approved: {},
           theme: "light",
+          goals: [2500, 140, 75, 220],
           rights: {},
         }),
       );
@@ -142,6 +143,27 @@ const path = require("node:path");
     await p.goto("http://127.0.0.1:18743/");
     await current.getByText("Сегодня").waitFor();
     await shot("porcelain");
+    await current.getByText(/2.115 ккал/).waitFor();
+    await current.getByTestId("daily-summary").tap();
+    await p.getByText("Заполнено 7 из 7").waitFor();
+    await shot("trends");
+    await click("Белки");
+    await click("14 дней");
+    await p.getByText("Заполнено 14 из 14").waitFor();
+    await shot("protein");
+    await click("30 дней");
+    await click("Предыдущий период");
+    await p.getByText("Заполнено 10 из 30").waitFor();
+    await click("Предыдущий период");
+    await p.getByText("Нет записей", { exact: true }).waitFor();
+    await click("Следующий период");
+    await click("Следующий период");
+    await click("Выбрать предыдущий день");
+    await click("Открыть день в дневнике");
+    await current.getByText("Вчера").waitFor();
+    await pause(350);
+    await click("Следующий день");
+    await pause(450);
     assert((await swipe(180)) > 135);
     await current.getByText("Вчера").waitFor();
     await swipe(-160);
@@ -161,6 +183,7 @@ const path = require("node:path");
     await swipe(-180, 0, 420);
     assert.equal(previous, await current.innerText());
     await tab("Дневник");
+    await current.getByText("Сегодня").waitFor();
     await pause(380);
     await click("Настройки");
     await p.getByText("Тёмное", { exact: true }).tap();
@@ -179,13 +202,26 @@ const path = require("node:path");
     await current.getByText("Сегодня").waitFor();
     await click("Настройки");
     await p.getByText("Цели на день", { exact: true }).tap();
-    await p.getByRole("textbox").first().fill("2400");
+    const protein = p.getByLabel("Белки, г", { exact: true });
+    await shot("trends-narrow");
+    await p.setViewportSize({ width: 390, height: 844 });
+    await shot("trends-night");
+    await protein.fill("");
+    await p.getByText(/Введите от 1/).waitFor();
+    await protein.fill("160");
+    await p.getByText(/^2.195 ккал$/).waitFor();
+    await p.setViewportSize({ width: 390, height: 844 });
+    await shot("trends-dark");
     await p.getByText("Сохранить", { exact: true }).tap();
     await click("Назад");
-    await current.getByText(/2.400 ккал/).waitFor();
+    await current.getByText(/2.195 ккал/).waitFor();
     await pause(450);
     await p.reload();
-    await current.getByText(/2.400 ккал/).waitFor();
+    await current.getByText(/2.195 ккал/).waitFor();
+    await current.getByTestId("daily-summary").tap();
+    await p.getByLabel("Жиры, г", { exact: true }).fill("80");
+    await p.getByText("Сохранить", { exact: true }).tap();
+    await current.getByText(/2.240 ккал/).waitFor();
     assert.deepEqual(errors, []);
     console.log("PASS");
   } finally {
