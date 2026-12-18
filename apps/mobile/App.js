@@ -35,6 +35,7 @@ import { monthOffset, dailyGoals, shift, dateKey } from "./analytics";
 import MealCard from "./MealCard";
 import { groupMeals, mealInfo } from "./meals";
 import { MealSheet, longDate } from "./DiaryGestures";
+import { uploadGoals, mergeGoals } from "./goalSync";
 import { connect, sync } from "./sync";
 
 const num = (s) => (s.trim() ? Number(s.replace(",", ".")) : NaN);
@@ -180,7 +181,7 @@ function Diary({ account, setAccount, notice }) {
     if (account) {
       diaryStorage.getItem(guestKey).then(raw => {
         const local = JSON.parse(raw);
-        if (local && (Object.keys(local.items).length || Object.keys(local.custom).length))
+        if (local && (Object.keys(local.items).length || Object.keys(local.custom).length || (local.goals && !live.current?.goals)))
           setGuest(local);
       }).catch(() => warn("Не удалось загрузить гостевой дневник"));
     } else if (Platform.OS !== "web")
@@ -210,6 +211,7 @@ function Diary({ account, setAccount, notice }) {
       const { items, custom, removed, approved, rights } = snapshot;
       const remote = await sync(c, {
         ...uploadEntries(items),
+        ...uploadGoals(snapshot),
         custom,
         removed,
         approved,
@@ -224,7 +226,11 @@ function Diary({ account, setAccount, notice }) {
       const newer = snapshot !== live.current;
       if (!remote.corrections && Object.values(items).some(item => item._base))
         throw Error("Обновите сервер для синхронизации правок");
-      const change = { ...mergeEntries(snapshot,live.current,remote), pendingCustom: remote.pendingCustom || {} };
+      const change = {
+        ...mergeEntries(snapshot, live.current, remote),
+        ...mergeGoals(snapshot, live.current, remote),
+        pendingCustom: remote.pendingCustom || {},
+      };
       if (account) change.rights = remote.rights;
       for (const k of ["custom", "removed", "approved"])
         change[k] = { ...remote[k], ...live.current[k] };
@@ -516,7 +522,15 @@ function Diary({ account, setAccount, notice }) {
     </View>
   );
   const summary = (values, label, caption) => (
-    <Summary {...{ values, goals, colors, txt, fmt, label, caption }} />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="Открыть цели и статистику по дням"
+      testID={home ? "daily-summary" : "monthly-summary"}
+      onPress={openGoals}
+      style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
+    >
+      <Summary {...{ values, goals, colors, txt, fmt, label, caption }} />
+    </Pressable>
   );
   const titles = {
     calendar: "Календарь",
@@ -590,6 +604,8 @@ function Diary({ account, setAccount, notice }) {
                   const merged = {};
                   for (const k of ["items","custom","removed","approved"])
                     merged[k] = {...guest[k], ...live.current[k]};
+                  if (guest.goals && !live.current.goals)
+                    merged.goals = guest.goals;
                   save(merged);
                   setGuest(null);
                 }, true)}</View>
@@ -707,15 +723,7 @@ function Diary({ account, setAccount, notice }) {
                         ),
                       )}
                     </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityHint="Открыть цели и статистику по дням"
-                      testID="daily-summary"
-                      onPress={openGoals}
-                      style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
-                    >
-                      {summary(sum(entries))}
-                    </Pressable>
+                    {summary(sum(entries))}
                     {Object.values(db.conflicts || {}).map((x) =>
                       review(x, true),
                     )}
@@ -1213,9 +1221,12 @@ function Diary({ account, setAccount, notice }) {
               <Trends
                 {...{ goals, colors, txt, fmt, input, btn, icon }}
                 items={recent}
-                end={goalsOrigin.current === "home" ? day : today}
+                end={goalsOrigin.current === "home" ? day :
+                  goalsOrigin.current === "calendar" && month !== today.slice(0, 7)
+                    ? shift(monthOffset(month, 1) + "-01", -1)
+                    : today}
                 saveGoals={(values) => {
-                  save({ goals: values });
+                  save({ goals: values, goalsPending: true });
                   back();
                 }}
                 openDay={(selected) => {
