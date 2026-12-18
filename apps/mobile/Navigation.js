@@ -174,103 +174,38 @@ export function Touch({ children, reduced, style, anchorRef, ...props }) {
   );
 }
 
-// Position and width use the same critically damped spring, even on retargeting.
-function useGlide(target, reduced) {
-  const value = useRef(new Animated.Value(target)).current;
+function Selection({ index, width, color, reduced }) {
+  const position = useRef(new Animated.Value(index)).current;
   useLayoutEffect(() => {
+    if (!native) return;
     if (reduced) {
-      value.setValue(target);
+      position.setValue(index);
       return;
     }
-    Animated.spring(value, {
-      toValue: target,
-      stiffness: 440,
-      damping: 42,
-      mass: 1,
-      restDisplacementThreshold: 0.12,
-      restSpeedThreshold: 2,
-      useNativeDriver: false,
-    }).start();
-  }, [value, target, reduced]);
-  return value;
-}
-
-function Slot({
-  entry,
-  active,
-  x,
-  width,
-  item,
-  select,
-  muted,
-  highlight,
-  reduced,
-}) {
-  const [key, label, icon] = entry;
-  const left = useGlide(x, reduced);
-  const span = useGlide(width, reduced);
-  const shown = useRef(new Animated.Value(active ? 1 : 0)).current;
-  useLayoutEffect(() => {
-    if (reduced) {
-      shown.setValue(active ? 1 : 0);
-      return;
-    }
-    const animation = Animated.timing(shown, {
-      toValue: active ? 1 : 0,
-      duration: active ? 400 : 140,
-      easing: active ? Easing.inOut(Easing.quad) : Easing.out(Easing.cubic),
-      useNativeDriver: native,
+    const animation = Animated.timing(position, {
+      toValue: index,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
     });
     animation.start();
     return () => animation.stop();
-  }, [shown, active, reduced]);
-  const opacity = shown.interpolate({
-    inputRange: [0, 0.55, 1],
-    outputRange: [0, 0, 1],
-  });
+  }, [position, index, reduced]);
+
+  // Let WebKit move the highlight independently of the incoming page render.
+  const motion = native
+    ? { transform: [{ translateX: Animated.multiply(position, width) }] }
+    : {
+        transform: [{ translateX: index * width }],
+        transitionProperty: "transform",
+        transitionDuration: reduced ? "0ms" : "220ms",
+        transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
+      };
   return (
     <Animated.View
-      style={{ position: "absolute", left, width: span, height: 48 }}
-    >
-      <Pressable
-        accessibilityRole="tab"
-        accessibilityLabel={label}
-        accessibilityState={{ selected: active }}
-        aria-selected={active}
-        onPress={() => select(key)}
-        style={styles.tab}
-      >
-        <View style={{ width: 22, marginLeft: (item - 22) / 2 }}>
-          <Feather name={icon} color={muted} size={22} />
-          <Animated.View style={{ position: "absolute", opacity: shown }}>
-            <Feather name={icon} color={highlight} size={22} />
-          </Animated.View>
-        </View>
-        <Animated.Text
-          numberOfLines={1}
-          maxFontSizeMultiplier={1.2}
-          style={{
-            flexShrink: 1,
-            color: highlight,
-            fontSize: 15,
-            fontFamily: "Manrope700",
-            opacity,
-            marginLeft: 6,
-            marginRight: (item - 22) / 2,
-            transform: [
-              {
-                translateX: opacity.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [8, 0],
-                }),
-              },
-            ],
-          }}
-        >
-          {label}
-        </Animated.Text>
-      </Pressable>
-    </Animated.View>
+      pointerEvents="none"
+      style={[styles.pill, { width, backgroundColor: color }, motion]}
+    />
   );
 }
 
@@ -290,7 +225,6 @@ export function Dock({
   const { width, fontScale } = useWindowDimensions();
   const plus = useRef(null);
   const [keyboard, visible] = useState(false);
-  const [labels, measure] = useState({});
   useEffect(() => {
     const show = Keyboard.addListener("keyboardDidShow", () => visible(true));
     const hide = Keyboard.addListener("keyboardDidHide", () => visible(false));
@@ -300,27 +234,10 @@ export function Dock({
     };
   }, []);
   const active = tabs.findIndex(([key]) => key === tab);
-  const labelWidths = tabs.map(
-    ([key, label]) =>
-      labels[key] ?? label.length * 9 * Math.min(fontScale, 1.2),
-  );
-  const count = tabs.length;
-  const longest = Math.max(...labelWidths);
-  const limit = Math.min(width, 540) - (width < 360 ? 16 : 28);
-  const item = Math.max(40, Math.min(48, (limit - 76 - longest) / count));
-  const gap = Math.min(
-    4,
-    Math.max(0, (limit - 60 - longest - count * item - 6) / count),
-  );
-  const room = Math.max(
-    0,
-    Math.min(longest + 6, limit - 60 - count * (item + gap)),
-  );
-  const extra = Math.min(room, labelWidths[active] + 6);
-  const step = item + gap + (room - extra) / count;
-  const x = (i) => i * step + (i > active ? extra : 0);
-  const pillLeft = useGlide(x(active), reduced);
-  const pillWidth = useGlide(item + extra, reduced);
+  // Reserve the add button, its gap, the dock padding and the outside margins.
+  const available = width - (width < 360 ? 16 : 32) - 48 - 6 - 14;
+  const tabWidth = Math.min(96, Math.floor(available / tabs.length));
+  const labelSize = Math.min(12, tabWidth / (5.6 * Math.min(fontScale, 1.2)));
   if (keyboard) return null;
   return (
     <View
@@ -333,52 +250,37 @@ export function Dock({
         },
       ]}
     >
-      <View
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        aria-hidden
-        style={{ position: "absolute", opacity: 0, alignItems: "flex-start" }}
-      >
-        {tabs.map(([key, label]) => (
-          <Text
-            key={key}
-            maxFontSizeMultiplier={1.2}
-            style={{ fontFamily: "Manrope700", fontSize: 15 }}
-            onLayout={(e) => {
-              const w = Math.ceil(e.nativeEvent.layout.width);
-              if (w > 0)
-                measure((old) => (old[key] === w ? old : { ...old, [key]: w }));
-            }}
-          >
-            {label}
-          </Text>
-        ))}
-      </View>
-      <View
-        accessibilityRole="tablist"
-        style={{ width: count * (item + gap) + room, height: 48 }}
-      >
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.pill,
-            {
-              left: pillLeft,
-              width: pillWidth,
-              backgroundColor: colors.selected,
-            },
-          ]}
+      <View accessibilityRole="tablist" style={styles.tabs}>
+        <Selection
+          index={active}
+          width={tabWidth}
+          color={colors.selected}
+          reduced={reduced}
         />
-        {tabs.map((entry, i) => (
-          <Slot
-            key={entry[0]}
-            {...{ entry, item, select, reduced, muted, highlight: colors.fg }}
-            x={x(i)}
-            width={item + (i === active ? extra : 0)}
-            active={i === active}
-          />
-        ))}
+        {tabs.map(([key, label, icon]) => {
+          const selected = key === tab;
+          const color = selected ? accentText : muted;
+          return (
+            <Pressable
+              key={key}
+              accessibilityRole="tab"
+              accessibilityLabel={label}
+              accessibilityState={{ selected }}
+              aria-selected={selected}
+              onPress={() => select(key)}
+              style={[styles.tab, { width: tabWidth }]}
+            >
+              <Feather name={icon} color={color} size={20} />
+              <Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+                style={[styles.label, { color, fontSize: labelSize }]}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
       <Touch
         reduced={reduced}
@@ -418,14 +320,19 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     elevation: 7,
   },
+  tabs: { flexDirection: "row", marginRight: 6 },
   tab: {
     height: 48,
-    borderRadius: 24,
-    flexDirection: "row",
+    justifyContent: "center",
     alignItems: "center",
-    overflow: "hidden",
+    gap: 2,
   },
-  pill: { position: "absolute", height: 48, borderRadius: 24 },
+  label: {
+    fontFamily: "Manrope700",
+    lineHeight: 16,
+    includeFontPadding: false,
+  },
+  pill: { position: "absolute", left: 0, top: 0, height: 48, borderRadius: 24 },
   plus: {
     height: 48,
     width: 48,
