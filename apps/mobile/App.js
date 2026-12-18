@@ -30,7 +30,8 @@ import { revise, mergeEntries, uploadEntries } from "./entryEdits";
 import BarcodeFallback from "./BarcodeFallback";
 import Scanner from "./Scanner";
 import { barcode, lookup, search, sum, valid, grams, quick } from "./foods";
-import { Dock, Touch, useNavigation } from "./Navigation";
+import { Dock, useDockInsets } from "./Dock";
+import { Touch, useNavigation } from "./Navigation";
 import Calendar from "./Calendar";
 import { monthOffset, dailyGoals, shift, dateKey } from "./analytics";
 import MealCard from "./MealCard";
@@ -103,6 +104,7 @@ function Diary({ account, setAccount, notice }) {
   }
   const { page, tab, root, scene, go, switchTab, backTab, reduced } =
     useNavigation();
+  const dock = useDockInsets();
   const library = tab === "mine";
   const [showDishes, setDishes] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -559,8 +561,10 @@ function Diary({ account, setAccount, notice }) {
   const home = page === "home";
   return (
     <SafeAreaView
-      // The web root already applies the safe area around the whole diary.
-      edges={Platform.OS === "web" ? [] : undefined}
+      // Tabs scroll under the dock. Only secondary screens pad the whole bottom.
+      edges={Platform.OS === "web"
+        ? (root ? [] : ["bottom"])
+        : (root ? ["top", "left", "right"] : undefined)}
       style={{ flex: 1, backgroundColor: bg }}
     >
       <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
@@ -628,6 +632,7 @@ function Diary({ account, setAccount, notice }) {
           )}
           {home || page === "calendar" ? (
             <DatePager
+              bottomPadding={dock.contentPadding}
               key={page}
               value={home ? day : month}
               offset={home ? shift : monthOffset}
@@ -813,7 +818,7 @@ function Diary({ account, setAccount, notice }) {
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
               gap: 12,
-              paddingBottom: root ? (Platform.OS === "android" ? 100 : 86) : 24,
+              paddingBottom: root ? dock.contentPadding : 24,
             }}
             showsVerticalScrollIndicator={false}
           >
@@ -1379,7 +1384,8 @@ function Diary({ account, setAccount, notice }) {
         </Animated.View>
         {root && (
           <Dock
-            {...{ tab, reduced, dark, accent, on, muted, accentText }}
+            {...{ tab, reduced, dark, colors }}
+            bottom={dock.bottom}
             select={switchTab}
             actionLabel={
               library

@@ -38,6 +38,7 @@ const dark = {
 };
 export const palette = (isDark) => (isDark ? dark : light);
 export const fonts = {
+  "DIN2014-Bold": { uri: require("./assets/fonts/DIN2014-Bold.ttf"), display: FontDisplay.SWAP },
   Manrope500: { uri: require("./assets/fonts/Manrope500.ttf"), display: FontDisplay.SWAP },
   Manrope600: { uri: require("./assets/fonts/Manrope600.ttf"), display: FontDisplay.SWAP },
   Manrope700: { uri: require("./assets/fonts/Manrope700.ttf"), display: FontDisplay.SWAP },

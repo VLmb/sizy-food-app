@@ -17,6 +17,7 @@ export default function DatePager({
   offset,
   change,
   reduced,
+  bottomPadding,
   children,
 }) {
   const [width, measure] = useState(0);
@@ -137,7 +138,7 @@ export default function DatePager({
                   contentContainerStyle={{
                     paddingHorizontal: 18,
                     gap: 10,
-                    paddingBottom: Platform.OS === "android" ? 108 : 96,
+                    paddingBottom: bottomPadding,
                   }}
                 >
                   {children(key, turn)}
