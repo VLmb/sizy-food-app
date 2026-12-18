@@ -198,3 +198,25 @@ test("trends count recorded dates only and compare disjoint periods across years
   assert.equal(empty.count, 0);
   assert.equal(empty.dates[28], "2024-02-29");
 });
+
+const { uploadGoals, mergeGoals } = require("./goalSync");
+
+test("local goals seed once and synced devices pull without overwriting", () => {
+  const local = { goals: [2115, 140, 75, 220] };
+  assert.deepEqual(uploadGoals({}), {});
+  assert.deepEqual(uploadGoals(local), { goals: [140, 75, 220], replaceGoals: false });
+  const remote = { goals: [160, 80, 220] };
+  const saved = mergeGoals(local, local, remote);
+  assert.deepEqual(saved, { goals: [2240, 160, 80, 220], goalsPending: false });
+  assert.deepEqual(uploadGoals(saved), {});
+  assert.deepEqual(mergeGoals({}, {}, remote), saved);
+});
+
+test("explicit offline saves survive old servers and edits during sync", () => {
+  const local = { goals: [2115, 140, 75, 220], goalsPending: true };
+  assert.equal(uploadGoals(local).replaceGoals, true);
+  assert.throws(() => mergeGoals(local, local, {}), /Обновите сервер/);
+  const newer = { ...local, goals: [2240, 160, 80, 220] };
+  assert.deepEqual(mergeGoals(local, newer, uploadGoals(local)), {});
+  assert.equal(mergeGoals(newer, newer, uploadGoals(newer)).goalsPending, false);
+});

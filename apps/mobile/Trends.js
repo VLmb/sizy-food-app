@@ -25,7 +25,8 @@ export default function Trends({
   saveGoals,
   openDay,
 }) {
-  const [fields, edit] = useState(() => goals.slice(1).map(String));
+  const [draftFields, edit] = useState(null);
+  const fields = draftFields ?? goals.slice(1).map(String);
   const [metric, select] = useState(0);
   const [length, resize] = useState(7);
   const [until, setUntil] = useState(end);

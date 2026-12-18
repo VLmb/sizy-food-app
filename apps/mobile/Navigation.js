@@ -240,30 +240,23 @@ function Slot({
         onPress={() => select(key)}
         style={styles.tab}
       >
-        <Animated.View
-          style={{
-            width: item,
-            alignItems: "center",
-            transform: [
-              { translateX: shown.interpolate({ inputRange: [0, 1], outputRange: [0, 7] }) },
-            ],
-          }}
-        >
+        <View style={{ width: 22, marginLeft: (item - 22) / 2 }}>
           <Feather name={icon} color={muted} size={22} />
           <Animated.View style={{ position: "absolute", opacity: shown }}>
             <Feather name={icon} color={highlight} size={22} />
           </Animated.View>
-        </Animated.View>
+        </View>
         <Animated.Text
           numberOfLines={1}
           maxFontSizeMultiplier={1.2}
           style={{
             flexShrink: 1,
             color: highlight,
-            fontSize: 14,
+            fontSize: 15,
             fontFamily: "Manrope700",
             opacity,
-            marginLeft: -6,
+            marginLeft: 6,
+            marginRight: (item - 22) / 2,
             transform: [
               {
                 translateX: opacity.interpolate({
@@ -314,7 +307,7 @@ export function Dock({
   const count = tabs.length;
   const longest = Math.max(...labelWidths);
   const limit = Math.min(width, 540) - (width < 360 ? 16 : 28);
-  const item = Math.max(40, Math.min(74, (limit - 76 - longest) / count));
+  const item = Math.max(40, Math.min(48, (limit - 76 - longest) / count));
   const gap = Math.min(
     4,
     Math.max(0, (limit - 60 - longest - count * item - 6) / count),
@@ -416,9 +409,9 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     flexDirection: "row",
     alignItems: "center",
-    height: 64,
+    height: 60,
     paddingHorizontal: 6,
-    borderRadius: 32,
+    borderRadius: 30,
     borderWidth: StyleSheet.hairlineWidth,
     shadowColor: "#202722",
     shadowOffset: { width: 0, height: 5 },
