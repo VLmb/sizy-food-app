@@ -220,3 +220,26 @@ test("explicit offline saves survive old servers and edits during sync", () => {
   assert.deepEqual(mergeGoals(local, newer, uploadGoals(local)), {});
   assert.equal(mergeGoals(newer, newer, uploadGoals(newer)).goalsPending, false);
 });
+
+const { layoutTabs } = require("./dockLayout");
+
+test("Food dock keeps a fixed capsule and the indicator covers the active tab", () => {
+  const labels = [60, 82, 32];
+  for (const limit of [320, 235, 185]) {
+    const layouts = labels.map((_, active) =>
+      layoutTabs({ labels, active, limit, trailing: true }),
+    );
+    for (const [index, { area, slots, pill }] of layouts.entries()) {
+      assert.equal(area, layouts[0].area);
+      assert(area <= limit);
+      const { x, width } = slots[index];
+      assert.deepEqual(pill, { x, width });
+      for (const [i, slot] of slots.entries()) {
+        assert(slot.width >= 40);
+        assert(slot.x + slot.width <= area + 1e-6);
+        if (i) assert(slot.x >= slots[i - 1].x + slots[i - 1].width - 1e-6);
+      }
+    }
+    assert.equal(layouts[1].slots[1].truncated, limit === 185);
+  }
+});
