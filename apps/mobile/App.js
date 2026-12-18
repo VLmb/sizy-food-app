@@ -1,3 +1,4 @@
+import { useFoodUpdate } from "./useFoodUpdate";
 import { useFonts } from "expo-font";
 import DatePager from "./DatePager";
 import Summary from "./Summary";
@@ -147,6 +148,13 @@ function Diary({ account, setAccount, notice }) {
     [connection, link] = useState(account ? { account, url: "https://food.sizylab.ru" } : null);
   const live = useRef(null),
     busy = useRef(false);
+  const update = useFoodUpdate();
+  const failedWrite = useRef(false);
+  async function applyUpdate() {
+    await queue;
+    if (failedWrite.current || busy.current || !mounted.current) return;
+    window.location.replace("/");
+  }
   const [offlineReady, setOfflineReady] = useState(false);
   const [storageError, setStorageError] = useState("");
   useEffect(() => {
@@ -167,8 +175,11 @@ function Diary({ account, setAccount, notice }) {
       .then(() => Platform.OS === "web"
         ? diaryStorage.setItem(key, JSON.stringify(next), previous.items)
         : diaryStorage.setItem(key, JSON.stringify(next)))
-      .then(() => setStorageError(""))
-      .catch(() => setStorageError("Не удалось сохранить данные на устройстве"));
+      .then(() => { failedWrite.current = false; setStorageError(""); })
+      .catch(() => {
+        failedWrite.current = true;
+        setStorageError("Не удалось сохранить данные на устройстве");
+      });
   }
   useEffect(() => {
     mounted.current = true;
@@ -592,6 +603,8 @@ function Diary({ account, setAccount, notice }) {
           </View>
           {!recipe && (page === "search" || page === "portion") &&
             txt((meal && page === "portion" ? mealInfo(meal).name + " · " : "Запись на ") + longDate(day), 15, muted)}
+          {update.available && (root || page === "settings") &&
+            btn("Обновить Sizy Food", applyUpdate, true, syncing || !!storageError)}
           {storageError && txt(storageError, 15, colors.error)}
           {error && txt(error, 15, colors.error)}
           {account && root && txt(account.name + " · " + (status || "Синхронизация…"), 14, muted)}
@@ -1239,6 +1252,8 @@ function Diary({ account, setAccount, notice }) {
               <>
                 {txt("Аккаунт Sizy Food", 20, fg, true)}
                 {offlineReady && txt("Дневник доступен офлайн", 15, muted)}
+                {offlineReady && !update.available && btn("Проверить обновления", update.check)}
+                {!update.available && !!update.status && txt(update.status, 14, muted)}
                 {account ? (
                   <>
                     {txt(account.name, 17, fg, true)}

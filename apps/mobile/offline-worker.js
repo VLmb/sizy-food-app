@@ -43,9 +43,9 @@ self.addEventListener("fetch", (event) => {
       const cached = await cache.match(url.pathname);
       if (url.pathname === "/" && cached) {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3000);
+        const timer = setTimeout(() => controller.abort(), 8000);
         try {
-          const response = await fetch(req, { signal: controller.signal });
+          const response = await fetch(req, { cache: "no-store", signal: controller.signal });
           return response.ok ? response : cached;
         } catch {
           return cached;
@@ -56,4 +56,13 @@ self.addEventListener("fetch", (event) => {
       return cached || fetch(req);
     })(),
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data !== "FOOD_VERSION") return;
+  const path = ASSETS.find(asset => asset.startsWith("/_expo/static/js/web/index-"));
+  if (path) event.source?.postMessage({
+    type: "FOOD_VERSION",
+    bundle: new URL(path, self.location.origin).href,
+  });
 });
