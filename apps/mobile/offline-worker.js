@@ -10,6 +10,17 @@ self.addEventListener("install", (event) => {
           (path) => new Request(path, { cache: "reload", credentials: "omit" }),
         ),
       );
+      // A deploy between fetching sw.js and "/" must not activate a mixed shell.
+      const page = await cache.match("/", { ignoreVary: true });
+      const bundle = ASSETS.find((path) =>
+        path.startsWith("/_expo/static/js/web/index-"),
+      );
+      if (
+        !page ||
+        !bundle ||
+        !(await page.text()).includes('src="' + bundle + '"')
+      )
+        throw Error("Inconsistent offline release");
       await self.skipWaiting();
     })(),
   );
@@ -39,30 +50,28 @@ self.addEventListener("fetch", (event) => {
     return;
   event.respondWith(
     (async () => {
-      const cache = await caches.open(cacheName);
-      const cached = await cache.match(url.pathname);
-      if (url.pathname === "/" && cached) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 8000);
-        try {
-          const response = await fetch(req, { cache: "no-store", signal: controller.signal });
-          return response.ok ? response : cached;
-        } catch {
-          return cached;
-        } finally {
-          clearTimeout(timer);
-        }
+      // Always launch the HTML paired with this worker’s precached script.
+      // The app checks for a new worker on launch and resume.
+      try {
+        const cache = await caches.open(cacheName);
+        const cached = await cache.match(url.pathname, { ignoreVary: true });
+        if (cached) return cached;
+      } catch {
+        // Cache Storage may be temporarily unavailable on iOS.
       }
-      return cached || fetch(req);
+      return fetch(req, { cache: "no-store" });
     })(),
   );
 });
 
 self.addEventListener("message", (event) => {
   if (event.data !== "FOOD_VERSION") return;
-  const path = ASSETS.find(asset => asset.startsWith("/_expo/static/js/web/index-"));
-  if (path) event.source?.postMessage({
-    type: "FOOD_VERSION",
-    bundle: new URL(path, self.location.origin).href,
-  });
+  const path = ASSETS.find((asset) =>
+    asset.startsWith("/_expo/static/js/web/index-"),
+  );
+  if (path)
+    event.source?.postMessage({
+      type: "FOOD_VERSION",
+      bundle: new URL(path, self.location.origin).href,
+    });
 });

@@ -400,8 +400,18 @@ function Diary({ account, setAccount, notice }) {
       {...opts}
     />
   );
+  useEffect(() => {
+    if (Platform.OS === "web" && (db || error)) {
+      window.dispatchEvent(new Event("food-ready"));
+    }
+  }, [!!db, !!error]);
   if (!db)
-    return <View style={[flex, { backgroundColor: bg }]}>{txt(error)}</View>;
+    return (
+      <View style={[flex, { backgroundColor: bg, justifyContent: "center", padding: 24, gap: 16 }]}>
+        {txt(error || "Открываем дневник…")}
+        {error && Platform.OS === "web" && btn("Повторить запуск", () => window.location.reload(), true)}
+      </View>
+    );
   const all = Object.values(db.items)
     .filter((x) => !db.removed[x.id])
     .sort((a, b) => b.time - a.time);
