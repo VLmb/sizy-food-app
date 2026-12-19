@@ -266,3 +266,18 @@ test("web diary keeps staples during a failed catalog download and retries once"
   assert.equal(foods.catalog.length, catalog.length);
   assert.equal(foods.lookup("0633982100026").name, "Арахисовая паста кремовая · American Fresh");
 });
+
+test("calendar excludes all of today's meals until local midnight", () => {
+  const meal = { day: "2026-12-19", g: 100, v: [200, 20, 8, 12] };
+  const items = [meal, meal, { ...meal, day: "2026-12-18", g: 50 }];
+  const current = monthSummary(items, "2026-12", meal.day);
+  assert.equal(current.count, 1);
+  assert.deepEqual(current.avg, [100, 10, 4, 6]);
+  assert.deepEqual(current.days[meal.day], [400, 40, 16, 24]);
+  assert.equal(current.peak, 100);
+  assert.equal(monthSummary([meal], "2026-12", meal.day).count, 0);
+  const next = monthSummary(items, "2026-12", "2026-12-20");
+  assert.equal(next.count, 2);
+  assert.deepEqual(next.avg, [250, 25, 10, 15]);
+  assert.deepEqual(monthSummary(items, "2026-12", "2027-01-01").avg, next.avg);
+});

@@ -672,6 +672,7 @@ function Diary({ account, setAccount, notice }) {
                         txt,
                         icon,
                         summary,
+                        openGoals,
                         dark,
                         card,
                         fg,

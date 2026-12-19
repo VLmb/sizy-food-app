@@ -18,6 +18,7 @@ export default function Calendar({
   txt,
   icon,
   summary,
+  openGoals,
   dark,
   card,
   fg,
@@ -25,7 +26,7 @@ export default function Calendar({
   accentText,
 }) {
   const { heat } = palette(dark);
-  const { cells, avg, days, count, peak } = monthSummary(items, month);
+  const { cells, avg, days, count, peak } = monthSummary(items, month, today);
   const caption = new Date(month + "-01T12:00:00")
     .toLocaleDateString("ru-RU", { month: "long", year: "numeric" })
     .replace(/ г\.$/, "");
@@ -38,9 +39,18 @@ export default function Calendar({
         </Pressable>
         {icon("chevron-right", "Следующий месяц", () => turn(1))}
       </View>
-      {count
-        ? summary(avg, "В среднем за день", "Дней с записями: " + count)
-        : txt("В этом месяце пока нет записей", 16, muted)}
+      {count ? (
+        summary(avg, "В среднем за день", days[today]
+          ? "Дней без учёта сегодняшнего: " + count
+          : "Дней с записями: " + count)
+      ) : days[today] ? (
+        <Pressable accessibilityRole="button" onPress={openGoals} testID="monthly-summary">
+          {txt("Сегодняшние записи войдут в среднее завтра.", 16, muted)}
+          {txt("Открыть статистику", 16, accentText, true)}
+        </Pressable>
+      ) : (
+        txt("В этом месяце пока нет записей", 16, muted)
+      )}
       <View style={{ gap: 5, marginTop: 8 }}>
         <View style={{ ...row, marginBottom: 6 }}>
           {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((label) => (
