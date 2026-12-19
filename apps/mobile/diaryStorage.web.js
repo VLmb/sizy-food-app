@@ -48,11 +48,12 @@ function write(SQL, bytes, value, previous = {}) {
 
 export default {
   async getItem(key) {
-    const SQL = await sqlite();
     let bytes = await updateLocal(key);
+    const legacy = bytes ? null : localStorage.getItem(key);
+    // An empty profile can render without waiting for the SQLite runtime.
+    if (!bytes && !legacy) return null;
+    const SQL = await sqlite();
     if (!bytes) {
-      const legacy = localStorage.getItem(key);
-      if (!legacy) return null;
       // Preserve the previous store as a rollback copy, never overwrite a new file.
       bytes = await updateLocal(
         key,

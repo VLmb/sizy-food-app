@@ -7,7 +7,14 @@ self.addEventListener("install", (event) => {
       const cache = await caches.open(cacheName);
       await cache.addAll(
         ASSETS.map(
-          (path) => new Request(path, { cache: "reload", credentials: "omit" }),
+          (path) =>
+            new Request(path, {
+              cache:
+                path.startsWith("/_expo/") || path.startsWith("/assets/")
+                  ? "force-cache"
+                  : "reload",
+              credentials: "omit",
+            }),
         ),
       );
       // A deploy between fetching sw.js and "/" must not activate a mixed shell.

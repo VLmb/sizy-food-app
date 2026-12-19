@@ -243,3 +243,26 @@ test("Food dock keeps a fixed capsule and the indicator covers the active tab", 
     assert.equal(layouts[1].slots[1].truncated, limit === 185);
   }
 });
+
+test("web diary keeps staples during a failed catalog download and retries once", async () => {
+  const { readFileSync } = require("node:fs");
+  const { runInNewContext } = require("node:vm");
+  const sandbox = { module: {}, require(name) {
+    assert.equal(name, "./catalogData");
+    return { load: async () => {
+      if (++requests === 1) throw Error("offline");
+      return require("./catalogData");
+    } };
+  } };
+  let requests = 0;
+  runInNewContext(readFileSync(__dirname + "/foods.js", "utf8"), sandbox);
+  const foods = sandbox.module.exports;
+  assert.equal(foods.catalog.length, 70);
+  assert.equal(foods.lookup("0633982100026"), undefined);
+  await assert.rejects(foods.loadCatalog(), /offline/);
+  assert.equal(foods.search("банан")[0].name, "Банан");
+  await Promise.all([foods.loadCatalog(), foods.loadCatalog()]);
+  assert.equal(requests, 2);
+  assert.equal(foods.catalog.length, catalog.length);
+  assert.equal(foods.lookup("0633982100026").name, "Арахисовая паста кремовая · American Fresh");
+});

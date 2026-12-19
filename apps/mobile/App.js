@@ -29,7 +29,7 @@ import EntryEditor from "./EntryEditor";
 import { revise, mergeEntries, uploadEntries } from "./entryEdits";
 import BarcodeFallback from "./BarcodeFallback";
 import Scanner from "./Scanner";
-import { barcode, lookup, search, sum, valid, grams, quick } from "./foods";
+import { loadCatalog, barcode, lookup, search, sum, valid, grams, quick } from "./foods";
 import { Dock, useDockInsets } from "./Dock";
 import { Touch, useNavigation } from "./Navigation";
 import Calendar from "./Calendar";
@@ -158,6 +158,16 @@ function Diary({ account, setAccount, notice }) {
     window.location.replace("/");
   }
   const [offlineReady, setOfflineReady] = useState(false);
+  const [catalogState, setCatalogState] = useState("loading");
+  useEffect(() => {
+    if (!db || catalogState !== "loading") return;
+    let active = true;
+    loadCatalog().then(
+      () => active && setCatalogState("ready"),
+      () => active && setCatalogState("failed"),
+    );
+    return () => { active = false; };
+  }, [!!db, catalogState]);
   const [storageError, setStorageError] = useState("");
   useEffect(() => {
     if (Platform.OS === "web" && "serviceWorker" in navigator)
@@ -975,7 +985,9 @@ function Diary({ account, setAccount, notice }) {
                     {txt(details(sum(active.items)),14,accentText)}
                   </View>
                 )}
-                {code && !results.length ? (
+                {catalogState === "loading" && txt("Загружаем полный каталог…", 14, muted)}
+                {catalogState === "failed" && btn("Загрузить полный каталог повторно", () => setCatalogState("loading"))}
+                {code && !results.length && catalogState !== "loading" ? (
                   <BarcodeFallback
                     key={code}
                     {...{ code, txt, btn, muted }}
