@@ -5,7 +5,7 @@ function monthOffset(month, step) {
   const d = new Date(year, m - 1 + step, 1, 12);
   return d.getFullYear() + "-" + pad(d.getMonth() + 1);
 }
-function monthSummary(items, month) {
+function monthSummary(items, month, today = dateKey(new Date())) {
   const [year, m] = month.split("-").map(Number);
   const offset = (new Date(year, m - 1, 1, 12).getDay() + 6) % 7;
   const count = new Date(year, m, 0, 12).getDate();
@@ -20,6 +20,7 @@ function monthSummary(items, month) {
     items,
     month + "-01",
     month + "-31",
+    today,
   );
   return {
     cells,
@@ -47,14 +48,17 @@ function dailyGoals(macros = [140, 75, 220]) {
   return [4 * protein + 9 * fat + 4 * carbs, protein, fat, carbs];
 }
 
-function aggregate(items, start, end) {
+function aggregate(items, start, end, excludedDay) {
   const days = {};
   for (const item of items) {
     if (!item.day || item.day < start || item.day > end) continue;
     const values = sum([item]);
     days[item.day] = days[item.day]?.map((n, i) => n + values[i]) || values;
   }
-  const recorded = Object.values(days);
+  // Keep the full totals for the calendar cells, including today.
+  const recorded = Object.keys(days)
+    .filter((day) => day !== excludedDay)
+    .map((day) => days[day]);
   const avg = [0, 1, 2, 3].map(
     (i) => recorded.reduce((n, v) => n + v[i], 0) / (recorded.length || 1),
   );
