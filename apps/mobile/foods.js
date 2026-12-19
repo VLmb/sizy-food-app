@@ -81,15 +81,33 @@ const norm = (s) =>
     .replace(/ё/g, "е")
     .replace(/(\d),(\d)/g, "$1.$2")
     .trim();
-const catalog = staples.concat(
-  require("./off.json").map(([code, name, k, p, f, c]) => ({
-    id: "off" + code,
-    code,
-    name,
-    v: [k, p, f, c],
-  })),
-);
-const names = catalog.map((f) => norm(f.name) + " " + (f.code || ""));
+const catalog = staples.slice();
+const names = staples.map((f) => norm(f.name) + " ");
+const data = require("./catalogData");
+const byCode = new Map();
+let barcodes;
+let loading;
+
+// Keep staples and user-created foods available while the web catalog loads.
+function extendCatalog(data) {
+  if (barcodes) return;
+  for (const [code, name, k, p, f, c] of data.foods) {
+    const food = { id: "off" + code, code, name, v: [k, p, f, c] };
+    catalog.push(food);
+    names.push(norm(name) + " " + code);
+    byCode.set(key(code), food);
+  }
+  barcodes = data.barcodes;
+}
+
+function loadCatalog() {
+  if (barcodes) return Promise.resolve();
+  if (!loading) {
+    loading = data.load().then(extendCatalog).finally(() => { loading = null; });
+  }
+  return loading;
+}
+
 // UPC-A may arrive as EAN-13 on iOS. Preserve all significant zeroes.
 function barcode(value) {
   const code = String(value ?? "").replace(/\s/g, "");
@@ -100,11 +118,9 @@ function barcode(value) {
   return sum % 10 === 0 ? code : null;
 }
 const key = (code) => code.padStart(14, "0");
-const byCode = new Map(
-  catalog.filter((f) => f.code).map((f) => [key(f.code), f]),
-);
+if (!data.load) extendCatalog(data);
 function barcodeName(code) {
-  return require("./barcodes.json")[key(code)]?.[0] || "";
+  return barcodes?.[key(code)]?.[0] || "";
 }
 function lookup(code, custom = [], cached = {}) {
   const id = barcode(code);
@@ -115,7 +131,7 @@ function lookup(code, custom = [], cached = {}) {
     byCode.get(gtin) ||
     cached[gtin];
   if (hit) return hit;
-  const row = require("./barcodes.json")[gtin];
+  const row = barcodes?.[gtin];
   if (row?.length === 5)
     return { id: "off" + id, code: id, name: row[0], v: row.slice(1) };
 }
@@ -153,6 +169,7 @@ function grams(n) {
   return Number.isFinite(n) && n > 0 && n <= 100000;
 }
 module.exports = {
+  loadCatalog,
   barcodeName,
   barcode,
   lookup,
