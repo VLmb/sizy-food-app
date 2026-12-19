@@ -48,6 +48,54 @@
   </head>
   <body><div id="sizy-top-edge" aria-hidden="true"></div>
     <noscript>Для работы Sizy Food включите JavaScript.</noscript>
+    <div id="food-start" role="status" style="position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px;z-index:100;background:#F6F6F3;color:#272925;font:16px system-ui">
+      <strong style="font-size:24px">Sizy Food</strong>
+      <p id="food-status">Открываем дневник…</p>
+      <button hidden id="food-retry" style="font:inherit;border:0;border-radius:16px;padding:14px;color:white;background:#51634F">Повторить запуск</button>
+    </div>
+    <script>
+      // This runs even when a broken or incomplete script cannot start React.
+      (function () {
+        var panel = document.getElementById("food-start");
+        var retry = document.getElementById("food-retry");
+        var status = document.getElementById("food-status");
+        function interrupted() {
+          if (!panel.isConnected) return;
+          status.textContent = "Не удалось открыть дневник. Проверьте подключение и повторите запуск.";
+          retry.hidden = false;
+        }
+        var timer = setTimeout(function () {
+          status.textContent = "Загрузка занимает больше времени, чем обычно.";
+          retry.hidden = false;
+        }, 15000);
+        retry.onclick = function () {
+          // A query bypasses even a previous worker. Preserve sign-in callbacks.
+          var url = new URL(location.href);
+          url.searchParams.set("food-retry", Date.now());
+          location.replace(url.href);
+        };
+        function failed(event) {
+          if (event.target && event.target.tagName === "SCRIPT") {
+            var script = event.target;
+            if (script.src && !script.dataset.retried && navigator.onLine) {
+              var fresh = document.createElement("script");
+              fresh.dataset.retried = "1";
+              fresh.src = script.src + "?retry=" + Date.now();
+              document.body.appendChild(fresh);
+              return;
+            }
+          } else if (event.target !== window) return;
+          clearTimeout(timer);
+          interrupted();
+        }
+        window.addEventListener("error", failed, true);
+        window.addEventListener("food-ready", function () {
+          clearTimeout(timer);
+          window.removeEventListener("error", failed, true);
+          panel.remove();
+        }, {once:true});
+      })();
+    </script>
     <div id="root"></div>
   </body>
 </html>

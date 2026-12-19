@@ -8,6 +8,6 @@
     "install:mobile": "npm ci --prefix apps/mobile",
     "start": "npm start --prefix apps/mobile",
     "web": "npm run web --prefix apps/mobile",
-    "test": "node apps/mobile/foods.test.js"
+    "test": "node --test apps/mobile/*.test.js"
   }
 }

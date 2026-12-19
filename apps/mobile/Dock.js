@@ -1,5 +1,5 @@
 // Adapted from sizy-lift-app/apps/mobile/src/ui/sliding-tab-bar.tsx for Food's navigation.
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Keyboard,
   Platform,
@@ -20,34 +20,11 @@ import {
   itemGap,
   capsulePadding,
 } from "./dockLayout";
-import Animated, {
-  Easing,
-  Extrapolation,
-  interpolate,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { MotionView, usePillStyle, useTabMotion } from "./dockMotion";
 
 const iconTop = (tabBarItemSize - iconSize) / 2;
 const labelMaxFontScale = 1.2;
 const labelOverflow = 24;
-const labelSlide = 8;
-const tabSpring = {
-  dampingRatio: 1,
-  duration: 420,
-};
-const tabFade = {
-  duration: 400,
-  easing: Easing.inOut(Easing.quad),
-};
-const tabFadeOut = {
-  duration: 140,
-  easing: Easing.out(Easing.cubic),
-};
-const labelThreshold = 0.55;
 
 // CSS tracks the live iOS inset even after returning from sign-in.
 export function useDockInsets() {
@@ -200,33 +177,10 @@ export function Dock({
   );
 }
 
-function useGlide(value, target, animate) {
-  const placed = useRef(false);
-  useLayoutEffect(() => {
-    if (!animate || !placed.current) {
-      value.set(target);
-      placed.current = animate;
-      return;
-    }
-    value.set(withSpring(target, tabSpring));
-  }, [animate, target, value]);
-}
-
 function Pill({ color, animate, width, x }) {
-  const left = useSharedValue(x);
-  const size = useSharedValue(width);
-  useGlide(left, x, animate);
-  useGlide(size, width, animate);
-  const style = useAnimatedStyle(() => ({
-    transform: [
-      {
-        translateX: left.get(),
-      },
-    ],
-    width: size.get(),
-  }));
+  const style = usePillStyle(x, width, animate);
   return (
-    <Animated.View
+    <MotionView
       pointerEvents="none"
       style={[styles.indicator, { backgroundColor: color }, style]}
       testID="tab-active-indicator"
@@ -247,71 +201,16 @@ function TabItem({
   width,
   x,
 }) {
-  const left = useSharedValue(x);
-  const indent = useSharedValue(inset);
-  const shown = useSharedValue(focused ? 1 : 0);
-  const [leaving, setLeaving] = useState(false);
-  const [wasFocused, setWasFocused] = useState(focused);
-  if (wasFocused !== focused) {
-    setWasFocused(focused);
-    setLeaving(!focused && animate);
-  }
-  useGlide(left, x, animate);
-  useGlide(indent, inset, animate);
-  const contentStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        translateX: indent.get(),
-      },
-    ],
-  }));
-  useLayoutEffect(() => {
-    const target = focused ? 1 : 0;
-    if (!animate) {
-      shown.set(target);
-      return;
-    }
-    shown.set(
-      withTiming(target, focused ? tabFade : tabFadeOut, (finished) => {
-        if (finished && target === 0) scheduleOnRN(setLeaving, false);
-      }),
-    );
-  }, [animate, focused, shown]);
-  const position = useAnimatedStyle(() => ({
-    transform: [
-      {
-        translateX: left.get(),
-      },
-    ],
-  }));
-  const activeIconStyle = useAnimatedStyle(() => ({
-    opacity: shown.get(),
-  }));
-  const idleIconStyle = useAnimatedStyle(() => ({
-    opacity: 1 - shown.get(),
-  }));
-  const labelStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(
-      shown.get(),
-      [labelThreshold, 1],
-      [0, 1],
-      Extrapolation.CLAMP,
-    ),
-    transform: [
-      {
-        translateX:
-          indent.get() +
-          interpolate(
-            shown.get(),
-            [labelThreshold, 1],
-            [-labelSlide, 0],
-            Extrapolation.CLAMP,
-          ),
-      },
-    ],
-  }));
+  const {
+    position,
+    contentStyle,
+    activeIconStyle,
+    idleIconStyle,
+    labelStyle,
+    leaving,
+  } = useTabMotion(x, inset, focused, animate);
   return (
-    <Animated.View style={[styles.item, { width }, position]}>
+    <MotionView style={[styles.item, { width }, position]}>
       <Pressable
         accessibilityLabel={label}
         accessibilityRole="tab"
@@ -320,19 +219,19 @@ function TabItem({
         onPress={onPress}
         style={styles.tab}
       >
-        <Animated.View style={[styles.icon, contentStyle]}>
-          <Animated.View style={idleIconStyle}>
+        <MotionView style={[styles.icon, contentStyle]}>
+          <MotionView style={idleIconStyle}>
             <Feather name={icon} color={colors.muted} size={iconSize} />
-          </Animated.View>
-          <Animated.View
+          </MotionView>
+          <MotionView
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, activeIconStyle]}
           >
             <Feather name={icon} color={colors.accentText} size={iconSize} />
-          </Animated.View>
-        </Animated.View>
+          </MotionView>
+        </MotionView>
         {focused || leaving ? (
-          <Animated.View
+          <MotionView
             accessibilityElementsHidden={!focused}
             importantForAccessibility={focused ? "auto" : "no-hide-descendants"}
             pointerEvents="none"
@@ -351,10 +250,10 @@ function TabItem({
             >
               {label}
             </Text>
-          </Animated.View>
+          </MotionView>
         ) : null}
       </Pressable>
-    </Animated.View>
+    </MotionView>
   );
 }
 
