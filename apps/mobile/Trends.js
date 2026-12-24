@@ -21,6 +21,7 @@ export default function Trends({
   btn,
   icon,
   items,
+  excludedDays,
   end,
   saveGoals,
   openDay,
@@ -32,8 +33,8 @@ export default function Trends({
   const [until, setUntil] = useState(end);
   const [day, pick] = useState(end);
   const stats = useMemo(
-    () => trends(items, until, length),
-    [items, until, length],
+    () => trends(items, until, length, excludedDays),
+    [items, until, length, excludedDays],
   );
   const { dates, days, count, avg, previousAvg, previousCount } = stats;
   const { fg, muted, accentText, track, selected } = colors;
@@ -56,6 +57,7 @@ export default function Trends({
   const target = (draft || goals)[metric];
   const peak = Math.max(target, ...Object.values(days).map((v) => v[metric]));
   const height = (n) => Math.round((n / peak) * 108);
+  const emptyLabel = (d) => excludedDays?.[d] ? "День исключён" : "Нет записей";
   const selectedValues = days[day];
 
   function period(next, size = length) {
@@ -185,9 +187,9 @@ export default function Trends({
         <View style={{ gap: 3 }}>
           <View style={spread}>
             {txt("В среднем за день", 13, muted)}
-            {txt("Заполнено " + count + " из " + length, 13, muted)}
+            {txt("Учтено " + count + " из " + length, 13, muted)}
           </View>
-          {txt(count ? value(avg[metric]) : "Нет записей", 26, fg, true, {
+          {txt(count ? value(avg[metric]) : dates.some(d => excludedDays?.[d]) ? "Нет данных для расчёта" : "Нет записей", 26, fg, true, {
             letterSpacing: -0.8,
           })}
           {Boolean(count && previousCount) &&
@@ -223,7 +225,7 @@ export default function Trends({
                     key={d}
                     accessibilityRole="button"
                     accessibilityLabel={
-                      d + ", " + (n == null ? "Нет записей" : value(n))
+                      d + ", " + (n == null ? emptyLabel(d) : value(n))
                     }
                     accessibilityState={{ selected: active }}
                     onPress={() => pick(d)}
@@ -318,7 +320,7 @@ export default function Trends({
                     " · " +
                     (selectedValues
                       ? value(selectedValues[metric])
-                      : "Нет записей"),
+                      : emptyLabel(day)),
                   15,
                   fg,
                   true,
@@ -340,7 +342,7 @@ export default function Trends({
         )}
       </View>
       {txt(
-        "Средние учитывают только дни с записями, включая неполные дни. Цели сохраняются на этом устройстве.",
+        "В среднее входят дни с записями. Исключить день или вернуть его в расчёт можно в дневнике.",
         13,
         muted,
       )}

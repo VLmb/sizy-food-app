@@ -10,6 +10,7 @@ const row = {
 };
 export default function Calendar({
   items,
+  excludedDays = {},
   month,
   change,
   turn,
@@ -26,7 +27,9 @@ export default function Calendar({
   accentText,
 }) {
   const { heat } = palette(dark);
-  const { cells, avg, days, count, peak } = monthSummary(items, month, today);
+  const { cells, avg, days, count, peak } = monthSummary(items, month, today, excludedDays);
+  const pendingToday = days[today] && !excludedDays[today];
+  const hasExcluded = cells.some((date) => date && excludedDays[date]);
   const caption = new Date(month + "-01T12:00:00")
     .toLocaleDateString("ru-RU", { month: "long", year: "numeric" })
     .replace(/ г\.$/, "");
@@ -40,16 +43,16 @@ export default function Calendar({
         {icon("chevron-right", "Следующий месяц", () => turn(1))}
       </View>
       {count ? (
-        summary(avg, "В среднем за день", days[today]
+        summary(avg, "В среднем за день", pendingToday
           ? "Дней без учёта сегодняшнего: " + count
-          : "Дней с записями: " + count)
-      ) : days[today] ? (
+          : "Учтено дней: " + count)
+      ) : pendingToday ? (
         <Pressable accessibilityRole="button" onPress={openGoals} testID="monthly-summary">
           {txt("Сегодняшние записи войдут в среднее завтра.", 16, muted)}
           {txt("Открыть статистику", 16, accentText, true)}
         </Pressable>
       ) : (
-        txt("В этом месяце пока нет записей", 16, muted)
+        txt(Object.keys(days).length ? "Все дни с записями исключены из статистики" : "В этом месяце пока нет записей", 16, muted)
       )}
       <View style={{ gap: 5, marginTop: 8 }}>
         <View style={{ ...row, marginBottom: 6 }}>
@@ -64,17 +67,19 @@ export default function Calendar({
             {cells.slice(week * 7, week * 7 + 7).map((date, i) => {
               if (!date) return <View key={i} style={{ flex: 1 }} />;
               const value = days[date];
-              const strong = value && value[0] / peak > 0.73;
-              const bg = !value
+              const excluded = excludedDays[date];
+              const strong = !excluded && value && value[0] / peak > 0.73;
+              const bg = excluded || !value
                 ? card
                 : heat[strong ? 2 : value[0] / peak > 0.4 ? 1 : 0];
-              const color = strong ? "#fff" : value ? fg : muted;
+              const color = excluded ? muted : strong ? "#fff" : value ? fg : muted;
               return (
                 <Pressable
                   key={date}
                   accessibilityRole="button"
                   accessibilityLabel={
-                    date + (value ? ", " + Math.round(value[0]) + " ккал" : "")
+                    date + (value ? ", " + Math.round(value[0]) + " ккал" : "") +
+                    (excluded ? ", исключён из статистики" : "")
                   }
                   onPress={() => open(date)}
                   style={{
@@ -90,7 +95,7 @@ export default function Calendar({
                   }}
                 >
                   {txt(Number(date.slice(-2)), 15, color, true)}
-                  {value && txt(Math.round(value[0]), 11, color)}
+                  {excluded ? txt("—", 11, muted) : value && txt(Math.round(value[0]), 11, color)}
                 </Pressable>
               );
             })}
@@ -98,7 +103,9 @@ export default function Calendar({
         ))}
       </View>
       {txt(
-        "Под датой указаны ккал. Нажми на день, чтобы открыть дневник.",
+        "Под датой указаны ккал. " +
+          (hasExcluded ? "Прочерк означает, что день исключён из статистики. " : "") +
+          "Нажми на день, чтобы открыть дневник.",
         14,
         muted,
         false,

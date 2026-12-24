@@ -37,6 +37,7 @@ import { monthOffset, dailyGoals, shift, dateKey } from "./analytics";
 import MealCard from "./MealCard";
 import { groupMeals, mealInfo } from "./meals";
 import { MealSheet, longDate } from "./DiaryGestures";
+import { setDayExcluded, importDays, uploadDays, mergeDays } from "./daySync";
 import { uploadGoals, mergeGoals } from "./goalSync";
 import { connect, sync } from "./sync";
 
@@ -204,7 +205,7 @@ function Diary({ account, setAccount, notice }) {
     if (account) {
       diaryStorage.getItem(guestKey).then(raw => {
         const local = JSON.parse(raw);
-        if (local && (Object.keys(local.items).length || Object.keys(local.custom).length || (local.goals && !live.current?.goals)))
+        if (local && (Object.keys(local.items).length || Object.keys(local.custom).length || Object.keys(local.excludedDays || {}).length || (local.goals && !live.current?.goals)))
           setGuest(local);
       }).catch(() => warn("Не удалось загрузить гостевой дневник"));
     } else if (Platform.OS !== "web")
@@ -235,6 +236,7 @@ function Diary({ account, setAccount, notice }) {
       const remote = await sync(c, {
         ...uploadEntries(items),
         ...uploadGoals(snapshot),
+        ...uploadDays(snapshot),
         custom,
         removed,
         approved,
@@ -252,6 +254,7 @@ function Diary({ account, setAccount, notice }) {
       const change = {
         ...mergeEntries(snapshot, live.current, remote),
         ...mergeGoals(snapshot, live.current, remote),
+        ...mergeDays(snapshot, live.current, remote),
         pendingCustom: remote.pendingCustom || {},
       };
       if (account) change.rights = remote.rights;
@@ -638,7 +641,7 @@ function Diary({ account, setAccount, notice }) {
               {txt("Локальная копия останется на устройстве.", 14, muted)}
               <View style={row}>
                 <View style={flex}>{btn("Добавить", () => {
-                  const merged = {};
+                  const merged = importDays(live.current, guest);
                   for (const k of ["items","custom","removed","approved"])
                     merged[k] = {...guest[k], ...live.current[k]};
                   if (guest.goals && !live.current.goals)
@@ -665,6 +668,7 @@ function Diary({ account, setAccount, notice }) {
                     <Calendar
                       {...{
                         items: recent,
+                        excludedDays: db.excludedDays,
                         month: key,
                         change: setMonth,
                         turn,
@@ -686,6 +690,7 @@ function Diary({ account, setAccount, notice }) {
                     />
                   );
                 const day = key;
+                const excluded = !!db.excludedDays?.[day];
                 const entries = recent.filter((x) => x.day === day);
                 const groups = groupMeals(entries);
                 const title =
@@ -763,6 +768,21 @@ function Diary({ account, setAccount, notice }) {
                       )}
                     </View>
                     {summary(sum(entries))}
+                    <View style={[tile, row, { paddingVertical: 9 }]}>
+                      <Feather name={excluded ? "eye-off" : "bar-chart-2"} size={18} color={accentText} />
+                      <View style={flex}>
+                        {txt("Учитывать в статистике", 15, fg, true)}
+                        {excluded && txt("День исключён из статистики", 13, muted)}
+                      </View>
+                      <Switch
+                        accessibilityLabel="Учитывать в статистике"
+                        value={!excluded}
+                        trackColor={{ false: colors.border, true: accent }}
+                        onValueChange={(include) => {
+                          save(setDayExcluded(live.current, day, !include));
+                        }}
+                      />
+                    </View>
                     {Object.values(db.conflicts || {}).map((x) =>
                       review(x, true),
                     )}
@@ -1262,6 +1282,7 @@ function Diary({ account, setAccount, notice }) {
               <Trends
                 {...{ goals, colors, txt, fmt, input, btn, icon }}
                 items={recent}
+                excludedDays={db.excludedDays}
                 end={goalsOrigin.current === "home" ? day :
                   goalsOrigin.current === "calendar" && month !== today.slice(0, 7)
                     ? shift(monthOffset(month, 1) + "-01", -1)

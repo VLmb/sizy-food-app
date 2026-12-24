@@ -5,7 +5,7 @@ function monthOffset(month, step) {
   const d = new Date(year, m - 1 + step, 1, 12);
   return d.getFullYear() + "-" + pad(d.getMonth() + 1);
 }
-function monthSummary(items, month, today = dateKey(new Date())) {
+function monthSummary(items, month, today = dateKey(new Date()), excludedDays = {}) {
   const [year, m] = month.split("-").map(Number);
   const offset = (new Date(year, m - 1, 1, 12).getDay() + 6) % 7;
   const count = new Date(year, m, 0, 12).getDate();
@@ -20,7 +20,7 @@ function monthSummary(items, month, today = dateKey(new Date())) {
     items,
     month + "-01",
     month + "-31",
-    today,
+    { ...excludedDays, [today]: true },
   );
   return {
     cells,
@@ -48,7 +48,7 @@ function dailyGoals(macros = [140, 75, 220]) {
   return [4 * protein + 9 * fat + 4 * carbs, protein, fat, carbs];
 }
 
-function aggregate(items, start, end, excludedDay) {
+function aggregate(items, start, end, excludedDays = {}) {
   const days = {};
   for (const item of items) {
     if (!item.day || item.day < start || item.day > end) continue;
@@ -57,7 +57,7 @@ function aggregate(items, start, end, excludedDay) {
   }
   // Keep the full totals for the calendar cells, including today.
   const recorded = Object.keys(days)
-    .filter((day) => day !== excludedDay)
+    .filter((day) => !excludedDays[day])
     .map((day) => days[day]);
   const avg = [0, 1, 2, 3].map(
     (i) => recorded.reduce((n, v) => n + v[i], 0) / (recorded.length || 1),
@@ -65,10 +65,11 @@ function aggregate(items, start, end, excludedDay) {
   return { days, recorded, avg };
 }
 
-function trends(items, end, length) {
+function trends(items, end, length, excludedDays = {}) {
+  const included = items.filter((item) => !excludedDays[item.day]);
   const start = shift(end, 1 - length);
-  const current = aggregate(items, start, end);
-  const previous = aggregate(items, shift(start, -length), shift(start, -1));
+  const current = aggregate(included, start, end);
+  const previous = aggregate(included, shift(start, -length), shift(start, -1));
   return {
     dates: Array.from({ length }, (_, i) => shift(start, i)),
     days: current.days,
