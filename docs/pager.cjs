@@ -144,7 +144,7 @@ const path = require("node:path");
     await current.getByText("Сегодня").waitFor();
     await shot("porcelain");
     const toggle = current.getByLabel("Учитывать в статистике");
-    const excluded = current.getByText("День исключён на этом устройстве");
+    const excluded = current.getByText("День исключён из статистики");
     await toggle.tap();
     await excluded.waitFor();
     await shot("excluded");
