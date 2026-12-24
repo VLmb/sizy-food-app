@@ -639,7 +639,7 @@ function Diary({ account, setAccount, notice }) {
               <View style={row}>
                 <View style={flex}>{btn("Добавить", () => {
                   const merged = {};
-                  for (const k of ["items","custom","removed","approved"])
+                  for (const k of ["items","custom","removed","approved","excludedDays"])
                     merged[k] = {...guest[k], ...live.current[k]};
                   if (guest.goals && !live.current.goals)
                     merged.goals = guest.goals;
@@ -665,6 +665,7 @@ function Diary({ account, setAccount, notice }) {
                     <Calendar
                       {...{
                         items: recent,
+                        excludedDays: db.excludedDays,
                         month: key,
                         change: setMonth,
                         turn,
@@ -686,6 +687,7 @@ function Diary({ account, setAccount, notice }) {
                     />
                   );
                 const day = key;
+                const excluded = !!db.excludedDays?.[day];
                 const entries = recent.filter((x) => x.day === day);
                 const groups = groupMeals(entries);
                 const title =
@@ -763,6 +765,24 @@ function Diary({ account, setAccount, notice }) {
                       )}
                     </View>
                     {summary(sum(entries))}
+                    <View style={[tile, row, { paddingVertical: 9 }]}>
+                      <Feather name={excluded ? "eye-off" : "bar-chart-2"} size={18} color={accentText} />
+                      <View style={flex}>
+                        {txt("Учитывать в статистике", 15, fg, true)}
+                        {excluded && txt("День исключён на этом устройстве", 13, muted)}
+                      </View>
+                      <Switch
+                        accessibilityLabel="Учитывать в статистике"
+                        value={!excluded}
+                        trackColor={{ false: colors.border, true: accent }}
+                        onValueChange={(include) => {
+                          const excludedDays = { ...live.current.excludedDays };
+                          if (include) delete excludedDays[day];
+                          else excludedDays[day] = true;
+                          save({ excludedDays }, true);
+                        }}
+                      />
+                    </View>
                     {Object.values(db.conflicts || {}).map((x) =>
                       review(x, true),
                     )}
@@ -1262,6 +1282,7 @@ function Diary({ account, setAccount, notice }) {
               <Trends
                 {...{ goals, colors, txt, fmt, input, btn, icon }}
                 items={recent}
+                excludedDays={db.excludedDays}
                 end={goalsOrigin.current === "home" ? day :
                   goalsOrigin.current === "calendar" && month !== today.slice(0, 7)
                     ? shift(monthOffset(month, 1) + "-01", -1)

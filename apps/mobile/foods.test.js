@@ -281,3 +281,31 @@ test("calendar excludes all of today's meals until local midnight", () => {
   assert.deepEqual(next.avg, [250, 25, 10, 15]);
   assert.deepEqual(monthSummary(items, "2026-12", "2027-01-01").avg, next.avg);
 });
+
+test("excluded days keep diary totals but do not affect calendar or either trend period", () => {
+  const { trends } = require("./analytics");
+  const meal = { day: "2026-12-19", g: 100, v: [200, 20, 8, 12] };
+  const items = [
+    meal, meal,
+    { ...meal, day: "2026-12-18", g: 50 },
+    { ...meal, day: "2026-12-12" },
+    { ...meal, day: "2026-12-11", g: 25 },
+  ];
+  const excluded = { "2026-12-19": true, "2026-12-12": true };
+  const month = monthSummary(items, "2026-12", "2026-12-20", excluded);
+  assert.deepEqual(month.days[meal.day], [400, 40, 16, 24]);
+  assert.equal(month.count, 2);
+  assert.equal(month.peak, 100);
+  assert.deepEqual(month.avg, [75, 7.5, 3, 4.5]);
+
+  const report = trends(items, meal.day, 7, excluded);
+  assert.equal(report.count, 1);
+  assert.equal(report.previousCount, 1);
+  assert.deepEqual(report.avg, [100, 10, 4, 6]);
+  assert.deepEqual(report.previousAvg, [50, 5, 2, 3]);
+  assert.equal(report.dates.at(-1), meal.day);
+  assert.equal(report.days[meal.day], undefined);
+  assert.equal(trends(items, meal.day, 7, {}).count, 2);
+  assert.deepEqual(trends([meal], meal.day, 7, excluded).avg, [0, 0, 0, 0]);
+  assert.equal(monthSummary([meal], "2026-12", "2026-12-20", excluded).count, 0);
+});
